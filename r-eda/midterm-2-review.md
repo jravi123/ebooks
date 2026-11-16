@@ -22,7 +22,7 @@ Here are some functions you may be using in this exam:
 
 Which string would be excluded from any match with this regex command?
 
-```r
+```r-norun
 library(tidyverse)
 str_view(c("banana", "peach", "case", "pineapple"), "[be]a")
 ```
@@ -44,7 +44,7 @@ str_view(c("banana", "peach", "case", "pineapple"), "[be]a")
 
 Write the SQL equivalent of this `dplyr` query:
 
-```r
+```r-norun
 flights |> filter(month == 3, dep_delay >= 10) |> select(tailnum, month, dep_delay)
 ```
 
@@ -87,9 +87,8 @@ Expected output:
 
 <pre>
 [[1]]
-[1] "support@example.com"
-[2] "sales@example.co.uk"
-[3] "marketing@subdomain.example.org"
+[1] "support@example.com"             "sales@example.co.uk"             "marketing@subdomain.example.org"
+
 </pre>
 
 ### Solution Code
@@ -104,11 +103,11 @@ str_extract_all(my_input, "\\w+@\\w+([.]\\w+)+")
 
 ---
 
-# Question 5: Translating `filter()` + `summarize(n = n())` to SQL
+# Question 5: Translating to SQL
 
 Write the SQL equivalent of this `dplyr` query:
 
-```r
+```r-norun
 mpg |> filter(cyl %in% c(4, 8)) |> summarize(n = n())
 ```
 
@@ -122,7 +121,7 @@ SELECT count(*) FROM mpg WHERE cyl IN (4, 8)
 
 # Question 6: Filtering the `fruit` Vector by Starting Letters
 
-Using the `fruit` vector from `stringr` studied in lectures, write an expression to get those fruits that start with the letter `'a'` or `'c'`. *Hint: `str_starts` might be helpful.*
+Using the `fruit` vector from `stringr` studied in lectures, write an expression to get those fruits that start with the letter `'a'` or `'c'`. 
 
 ### Solution Code
 
@@ -166,26 +165,19 @@ fruit[str_detect(fruit, '(.)\\1.$')]
 
 ---
 
-# Question 8: Translating `group_by()`, `summarize()`, and `filter()` (`HAVING`) to SQL
+# Question 8: Translating to SQL
 
 Write the SQL equivalent of this `dplyr` query. *Hint: You can get the mean value using the `AVG` function in SQL.*
 
-```r
+```r-norun
 mpg |> group_by(manufacturer) |> summarize(avg_hwy = mean(hwy)) |> filter(avg_hwy > 30)
 ```
 
-Expected output:
 
-<pre>
-# A tibble: 1 × 2
-  manufacturer avg_hwy
-  &lt;chr&gt;          &lt;dbl&gt;
-1 honda           32.6
-</pre>
 
 ### Solution Code
 
-```r
+```r-norun
 q('SELECT manufacturer, avg(hwy) AS avg_hwy FROM mpg GROUP BY manufacturer HAVING avg_hwy > 30')
 ```
 
@@ -193,31 +185,14 @@ q('SELECT manufacturer, avg(hwy) AS avg_hwy FROM mpg GROUP BY manufacturer HAVIN
 
 ---
 
-# Question 9: Translating `count()`, `arrange()`, and `head()` to SQL
+# Question 9: Translating to SQL
 
 Write the SQL equivalent of this `dplyr` query:
 
-```r
+```r-norun
 mpg |> count(manufacturer, model) |> arrange(-n) |> head(10)
 ```
 
-Expected output:
-
-<pre>
-# A tibble: 10 × 3
-   manufacturer model                  n
-   &lt;chr&gt;        &lt;chr&gt;              &lt;int&gt;
- 1 dodge        caravan 2wd             11
- 2 dodge        ram 1500 pickup 4wd     10
- 3 dodge        dakota pickup 4wd        9
- 4 ford         mustang                  9
- 5 honda        civic                    9
- 6 volkswagen   jetta                    9
- 7 audi         a4 quattro               8
- 8 jeep         grand cherokee 4wd       8
- 9 subaru       impreza awd              8
-10 audi         a4                       7
-</pre>
 
 ### Solution
 
@@ -352,11 +327,11 @@ str_subset(fruit, pattern = "^[^amn]\\w{3,5}e$")
 
 ---
 
-# Question 14: Distinct Counts per Group in SQL (`HAVING`)
+# Question 14: Distinct Counts per Group in SQL
 
 Write the SQL equivalent of this `dplyr` query. Assume there is a `q()` function to run the query.
 
-```r
+```r-norun
 flights |>
   group_by(origin) |>
   summarize(n = n_distinct(dest)) |>
@@ -373,43 +348,10 @@ q("SELECT origin, count(distinct dest) AS n FROM flights GROUP BY origin HAVING 
 * `n_distinct(dest)` translates to `count(distinct dest)` in SQL.
 * Filtering on the aggregated count `n > 70` after `GROUP BY origin` requires `HAVING n > 70`.
 
----
-
-# Question 15: Custom Function with `purrr::map()` and `unlist()`
-
-You are given a vector `my_fruits`. Apply a `map` function to each element of `my_fruits` to return a vector of the fruit name itself and its length. Define a helper function to return this two-element vector, and pipe the `map` expression to `unlist()` to get the desired output.
-
-```r
-my_fruits <- c('apple', 'orange', 'pineapple')
-```
-
-Expected output:
-
-<pre>
-[1] "apple"     "5"
-[3] "orange"    "6"
-[5] "pineapple" "9"
-</pre>
-
-### Solution Code
-
-```r
-my_fruits <- c('apple', 'orange', 'pineapple')
-
-my_function <- function(x) {
-  c(x, str_length(x))
-}
-
-map(my_fruits, my_function) |> unlist()
-```
-
-### Explanation & Diagnosis
-* `my_function(x)` returns a 2-element character vector `c(x, str_length(x))` (R coerces the integer length to character when combined with `x`).
-* `map(my_fruits, my_function)` returns a list of 3 two-element vectors, and `unlist()` flattens them into a single 6-element character vector.
 
 ---
 
-# Question 16: Analyzing Retail Revenue with `stringr` and `dplyr`
+# Question 15: Analyzing Retail Revenue with `stringr` and `dplyr`
 
 You are a data analyst for an online retailer and have been given a tibble of recent sales data, `sales_df`. The `product_sku` column encodes the product category as its first three letters.
 

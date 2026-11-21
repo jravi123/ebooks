@@ -63,6 +63,11 @@ if (FALSE) {
 }
 ```
 
+> **How to Run `if (FALSE) { ... }` Shiny Examples Locally in RStudio** *(requires `install.packages("shiny")`)*:
+> The `if (FALSE) { ... }` guard prevents Shiny's blocking web server from hanging **Run All** / **Knit** (or WebR in the browser), so running the whole chunk as-is will not open an app.
+> - **Quick test (directly from the `.Rmd`):** Highlight only the lines **inside** `if (FALSE) { ... }` (from `library(shiny)` through `shinyApp(ui, server)`) and press **`Cmd + Enter`** (Mac) / **`Ctrl + Enter`** (Windows/Linux). *(Run the setup chunk first if the app uses `products`, `population`, or `injuries`.)*
+> - **Recommended way (standalone `app.R`):** Copy the lines **inside** `if (FALSE) { ... }` into a new **`app.R`** file and click **Run App** in RStudio. *(For the full ER Injuries app at the end, also include the `read_tsv(...)` lines from the setup chunk so the data loads in a fresh session.)*
+
 ---
 
 ## What `app.R` Does (Four Steps)
@@ -145,7 +150,7 @@ paste0("Hello ", input$name, "!")
 
 In the greeting app:
 
-```r-norun
+```
 output$greeting <- renderText({
   paste0("Hello ", input$name, "!")
 })

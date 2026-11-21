@@ -65,6 +65,7 @@ if (FALSE) {
 
 > **How to Run `if (FALSE) { ... }` Shiny Examples Locally in RStudio** *(requires `install.packages("shiny")`)*:
 > The `if (FALSE) { ... }` guard prevents Shiny's blocking web server from hanging **Run All** / **Knit** (or WebR in the browser), so running the whole chunk as-is will not open an app.
+>
 > - **Quick test (directly from the `.Rmd`):** Highlight only the lines **inside** `if (FALSE) { ... }` (from `library(shiny)` through `shinyApp(ui, server)`) and press **`Cmd + Enter`** (Mac) / **`Ctrl + Enter`** (Windows/Linux). *(Run the setup chunk first if the app uses `products`, `population`, or `injuries`.)*
 > - **Recommended way (standalone `app.R`):** Copy the lines **inside** `if (FALSE) { ... }` into a new **`app.R`** file and click **Run App** in RStudio. *(For the full ER Injuries app at the end, also include the `read_tsv(...)` lines from the setup chunk so the data loads in a fresh session.)*
 
@@ -165,6 +166,7 @@ output$greeting <- renderText({
 ## Lazy Evaluation in Shiny
 
 Shiny apps are **lazy** by design:
+
 - An app will never do more work than it strictly needs to in order to update the currently visible outputs.
 - What happens if you misspell an output name in `server` (e.g., `output$greting <- renderText(...)` instead of `output$greeting`)?
   - Shiny will **not** throw an error!
@@ -194,7 +196,7 @@ Shiny tracks dependencies using a directed **Reactive Graph** with three node ty
 2. **Reactive Conductor (`reactive({})`)**: Intermediate cached computation. Has both incoming arrows (dependencies) and outgoing arrows (dependents).
 3. **Reactive Endpoint (`output$y`)**: Displayed tables, plots, or text in the browser. Has incoming arrows (dependencies).
 
-![Simple Reactive Graph](https://raw.githubusercontent.com/jravi123/ebooks/main/r-eda/images/lecture22_graph_simple.png)
+<img src="https://raw.githubusercontent.com/jravi123/ebooks/main/r-eda/images/lecture22_graph_simple.png" alt="Simple Reactive Graph" width="650" style="max-width: 100%; height: auto;" />
 
 ---
 
@@ -230,6 +232,7 @@ Every `*Output()` placeholder in `ui` must be paired with a corresponding `rende
 ## Structuring Page Layouts (`fluidRow` & `column`)
 
 Shiny uses Bootstrap's **12-column grid system** inside `fluidPage()`:
+
 - `fluidRow(...)` creates a horizontal row on the page.
 - `column(width, ...)` places content inside a `fluidRow`, where the `width` values in a row sum to **12** (e.g., three columns of `width = 4`, or two columns of `width = 6`).
 - Alternatively, `sidebarLayout(sidebarPanel(...), mainPanel(...))` creates a classic two-pane dashboard layout with inputs on the left and outputs on the right.
@@ -254,6 +257,7 @@ In a local RStudio session, you can switch directories with `setwd("path/to/shin
 Let's examine the complete **ER Injuries Shiny App** (`shiny-project-er-injuries/app.R`), based on Chapter 4 of Hadley Wickham's *Mastering Shiny*.
 
 The data comes from the **National Electronic Injury Surveillance System (NEISS)**, collected by the US Consumer Product Safety Commission (CPSC). It contains three linked tables:
+
 1. **`products.tsv`**: Product codes (`prod_code`) and titles (`title`, e.g., `"toilets"`, `"skateboards"`).
 2. **`population.tsv`**: Total US population by `age` ($0$ to $85$) and `sex` (`"male"`, `"female"`) in 2017.
 3. **`injuries.tsv.gz`**: Over $250,000$ emergency room visits in 2017, including `age`, `sex`, `prod_code`, `weight` (statistical survey weight estimating total national injuries), `narrative`, `diag` (diagnosis), `body_part`, and `location`.
@@ -287,6 +291,7 @@ head(prod_codes, 8)
 ```
 
 When `choices = prod_codes` is passed to `selectInput("code", "Product", choices = prod_codes)`:
+
 - The user sees human-readable product names (`"toilets"`, `"stairs, steps"`).
 - `input$code` returns the corresponding numeric code (e.g., `649` for `"toilets"`).
 
@@ -393,6 +398,7 @@ summary_df |> head(10)
 ## Why Compare Injury Rate vs. Raw Count?
 
 Why did `app.R` include `selectInput("y", "Y axis", c("rate", "count"))`?
+
 - There are far fewer 80-year-olds in the total US population than 20-year-olds.
 - Looking only at the **raw count (`n`)** might hide how dangerous a product is for older adults.
 - Looking at the **injury rate per 10,000 people (`rate`)** normalizes by age-and-sex population size!
@@ -546,6 +552,7 @@ if (FALSE) {
 ## Exercise 1: Reactive Filtering Pipeline (`mtcars`)
 
 Before wiring up a Shiny `server` function, it is best practice to test your reactive filtering and plotting pipeline in R.
+
 1. Simulate user inputs `input_cyl <- 6` and `input_max_wt <- 3.5`.
 2. Filter `mtcars` to rows where `cyl == input_cyl` and `wt <= input_max_wt`.
 3. Compute the mean `mpg` and mean `hp` of the filtered cars.
@@ -579,6 +586,7 @@ filtered_cars |>
 ## Exercise 2: Exploring Another NEISS Product (`skateboards`)
 
 Using the `products`, `injuries`, and `population` tables already loaded in this session:
+
 1. Find the `prod_code` in `products` whose `title` is `"skateboards"`.
 2. Filter `injuries` to that `prod_code`, compute the weighted injury rate per $10,000$ people by `age` and `sex`, and plot `rate` vs. `age` colored by `sex`.
 

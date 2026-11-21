@@ -345,7 +345,7 @@ Once our model outputs a predicted probability $\hat{p}$, we choose a **threshol
 
 Comparing predicted classes against actual outcomes gives the **Confusion Matrix**:
 
-![Confusion Matrix](https://raw.githubusercontent.com/jravi123/ebooks/main/r-eda/images/confusion.png)
+<img src="https://raw.githubusercontent.com/jravi123/ebooks/main/r-eda/images/confusion.png" alt="Confusion Matrix" width="550" style="max-width: 100%; height: auto;" />
 
 ---
 

@@ -374,7 +374,7 @@ sim1 |>
 
 Our first real-world regression dataset comes from the textbook's CPU DB processor database (`all-data.csv`), which records computer processors and their performance-related engineering metrics.
 
-![CPU processor chip](https://raw.githubusercontent.com/jravi123/ebooks/main/r-eda/images/cpu.jpeg)
+<img src="https://raw.githubusercontent.com/jravi123/ebooks/main/r-eda/images/cpu.jpeg" alt="CPU processor chip" width="550" style="max-width: 100%; height: auto;" />
 
 * **`int00.dat`** contains all processors with benchmark results for the **SPEC Integer 2000 (`Int2000`)** benchmark suite.
 * **`fp00.dat`** contains processors tested on the **Floating-Point 2000 (`Fp2000`)** benchmarks.

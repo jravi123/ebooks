@@ -2,7 +2,7 @@
 
 DATASCI 306: Lecture 19
 
-```r Notice="" block=setup
+```r-setup
 library(tidyverse)
 library(modelr)
 

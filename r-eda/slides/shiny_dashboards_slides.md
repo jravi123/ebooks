@@ -1,9 +1,7 @@
----
-theme: default
-title: "Interactive Web Apps with Shiny"
----
+# Interactive Web Apps with Shiny
+## Building Dynamic User Interfaces, Reactive Graphs, and Real-World Dashboards in R
 
-```r {block=setup}
+```r-setup
 library(tidyverse)
 products <- read_tsv(
   "https://raw.githubusercontent.com/jravi123/ebooks/main/r-eda/dataset/products.tsv",
@@ -18,10 +16,6 @@ injuries <- read_tsv(
   show_col_types = FALSE
 )
 ```
-
-# Interactive Web Apps with Shiny
-
-Building Dynamic User Interfaces, Reactive Graphs, and Real-World Dashboards in R
 
 ---
 
@@ -151,7 +145,7 @@ paste0("Hello ", input$name, "!")
 
 In the greeting app:
 
-```r
+```r-norun
 output$greeting <- renderText({
   paste0("Hello ", input$name, "!")
 })

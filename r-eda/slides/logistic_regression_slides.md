@@ -1,9 +1,7 @@
----
-theme: default
-title: "Logistic Regression & Classification"
----
+# Logistic Regression & Classification
+## Predicting Binary Outcomes, Log-Odds, Sigmoid Probabilities, and Confusion Matrices
 
-```r {block=setup}
+```r-setup
 library(tidyverse)
 library(modelr)
 data(Titanic)
@@ -11,10 +9,6 @@ titanic_df <- Titanic |> as_tibble() |> mutate(Survived = Survived == "Yes")
 titanic_df <- titanic_df[rep(row.names(titanic_df), titanic_df$n), -5]
 sigma <- function(x) 1 / (1 + exp(-x))
 ```
-
-# Logistic Regression & Classification
-
-Predicting Binary Outcomes, Log-Odds, Sigmoid Probabilities, and Confusion Matrices
 
 ---
 

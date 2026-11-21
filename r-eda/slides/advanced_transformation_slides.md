@@ -48,7 +48,6 @@ flights |>
     .groups = "drop"
   ) |>
   slice_max(mean_delay1, n = 3, with_ties = FALSE)
-  slice_max(mean_delay2, n = 3, with_ties = FALSE)
 ```
 
 Notice that `sum(dep_delay) / n()` and `mean(dep_delay)` yield the exact same arithmetic result when missing values are filtered out.

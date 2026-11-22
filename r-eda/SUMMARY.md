@@ -107,3 +107,13 @@
     * [Midterm 1 Review](midterm-1-review.md)
     * [Midterm 2 Review](midterm-2-review.md)
 
+* FinalProject
+    * [Final Project Guide (README.md)](final-project/README.md)
+    * [BLS Data Script (fetch_bls_data.R)](final-project/fetch_bls_data.R)
+    * [Shiny Template Guide (README.md)](shiny-project-er-injuries/README.md)
+    * [Shiny App Template (app.R)](shiny-project-er-injuries/app.R)
+    * [Shiny Setup Script (setup.R)](shiny-project-er-injuries/setup.R)
+    * [Shiny Dependencies (renv.lock)](shiny-project-er-injuries/renv.lock)
+    * [Live Shiny Demo (Posit Connect Cloud)](https://connect.posit.cloud/jravi123/content/01a204fc-7f04-0149-2390-5e7ab630b838)
+
+

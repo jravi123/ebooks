@@ -1,6 +1,9 @@
-# ER Injuries Shiny Dashboard — Student Deployment Guide
+# ER Injuries Shiny Dashboard — Student Project & Deployment Template
 
-This is an example R Shiny dashboard project built with `shiny`, `shinydashboard`, and the `tidyverse` (using NEISS emergency room injury datasets in `data/`). It is configured for deployment to **Posit Connect Cloud** via GitHub.
+This is an example R Shiny dashboard built with `shiny`, `shinydashboard`, and the `tidyverse` (using NEISS emergency room injury datasets in `data/`). Use it as a **starting template** to build your own Shiny project and deploy it from your own GitHub repository to your own **Posit Connect Cloud** account.
+
+- **Live Example App (Demo):** [ER Injuries Dashboard on Posit Connect Cloud](https://connect.posit.cloud/jravi123/content/01a204fc-7f04-0149-2390-5e7ab630b838)
+  (`https://connect.posit.cloud/jravi123/content/01a204fc-7f04-0149-2390-5e7ab630b838`)
 
 ---
 
@@ -9,6 +12,7 @@ This is an example R Shiny dashboard project built with `shiny`, `shinydashboard
 ```text
 shiny-project-er-injuries/
 ├── app.R          # Shiny UI + Server application
+├── setup.R        # One-step script: installs missing packages & updates renv.lock
 ├── renv.lock      # Locked R version & CRAN package dependencies for Posit Connect Cloud
 ├── README.md      # This guide
 └── data/
@@ -37,63 +41,53 @@ Because every student may have a different version of R installed locally, here 
 
 ---
 
-## Running the App Locally
+## How to Use This Template for Your Own Project
 
-1. Install the required packages once in your R console (never put `install.packages()` inside `app.R`, because Posit Connect Cloud blocks runtime package installation):
+### Step 1: Create Your Own GitHub Repository & Customize the App
 
-   ```r
-   install.packages(c("shiny", "shinydashboard", "tidyverse"))
-   ```
-
-2. Open `app.R` in RStudio / Positron and click **Run App**, or run from R inside `shiny-project-er-injuries/`:
-
-   ```r
-   shiny::runApp()
-   ```
+1. Create a **new repository** on your own GitHub account (set visibility to **Public** if you are using a free Posit Connect Cloud account).
+2. Copy this template folder (`app.R`, `setup.R`, `renv.lock`, and `data/`) into your repository.
+3. Replace the datasets in `data/` and customize `app.R` for your own project. *(Never put `install.packages()` inside `app.R`—Posit Connect Cloud blocks runtime package installation.)*
 
 ---
 
-## Deploying to Posit Connect Cloud (via GitHub)
+### Step 2: Run the Automated Setup Script (Only Needed If You Add New Packages or Run Locally)
 
-### Step 1: Ensure `renv.lock` (or `manifest.json`) Is Up to Date
+- **If you only use the template's packages (`shiny`, `shinydashboard`, `tidyverse`):** `renv.lock` is already included, so you can skip straight to Step 3 to deploy!
+- **If you want to run locally or added new `library(...)` packages to `app.R`:** Run one command in RStudio / Positron inside your project folder:
 
-This project already includes a valid `renv.lock` alongside `app.R`. You only need to regenerate it if you add or remove packages in `app.R`.
-
-Choose **one** of these two dependency file options (both must sit next to `app.R`):
-
-- **Option A — Using `renv` (`renv.lock`, used in this repo):**
   ```r
-  install.packages("renv") # if not already installed
-  renv::snapshot(prompt = FALSE)
-  ```
-- **Option B — Using `rsconnect` (`manifest.json`):**
-  ```r
-  install.packages("rsconnect") # if not already installed
-  rsconnect::writeManifest()
+  source("setup.R")
   ```
 
-### Step 2: Push Your Project to GitHub
+  [`setup.R`](setup.R) automates everything for you:
+  1. Scans `app.R` and installs any missing R packages on your computer.
+  2. Updates `renv.lock` automatically so Posit Connect Cloud knows which packages to install.
 
-Make sure `app.R`, the `data/` folder, and `renv.lock` (or `manifest.json`) are all committed and pushed to your GitHub repository:
+  Then click **Run App** (or run `shiny::runApp()`) to test your app locally.
 
-```bash
-git add app.R data/ renv.lock
-git commit -m "Prepare Shiny app for Posit Connect Cloud"
-git push origin main
-```
+> **Alternative (IDE Push-Button Publishing):** If you deploy directly from RStudio, Positron, or VS Code using the built-in **Publish** button (`rsconnect::deployApp()`), the IDE automatically packages your dependencies without needing `renv.lock` or GitHub.
 
-> **Note:** On a free Posit Connect Cloud plan, your GitHub repository must be **public**.
+---
 
-### Step 3: Publish on Posit Connect Cloud
+### Step 3: Push to Your GitHub Repository & Deploy to Posit Connect Cloud
 
-1. Sign in to [Posit Connect Cloud](https://connect.posit.cloud/).
-2. Click **Publish** on the Home page.
-3. *(First time only)* Authorize the **Posit Connect Cloud GitHub App** so it can read your repository.
-4. Select **Shiny** as the framework.
-5. Choose your **GitHub Repository** and **Branch** (usually `main`).
-6. Set **Primary file** to `app.R` (or `shiny-project-er-injuries/app.R` if this folder is a subdirectory of your repository).
-7. Leave **Automatically publish on push** enabled if you want future `git push` updates to redeploy automatically.
-8. Click **Publish** and monitor the build log until your live URL appears.
+1. Commit and push your project files to your own GitHub repository:
+
+   ```bash
+   git add app.R data/ renv.lock setup.R
+   git commit -m "Add Shiny app for Posit Connect Cloud"
+   git push origin main
+   ```
+
+2. Create a free account / sign in at [Posit Connect Cloud](https://connect.posit.cloud/).
+3. Click **Publish** on the Home page.
+4. *(First time only)* Authorize the **Posit Connect Cloud GitHub App** so it can read your GitHub repositories.
+5. Select **Shiny** as the framework.
+6. Choose **your** GitHub repository and branch (usually `main`).
+7. Set **Primary file** to `app.R` (or `<your-subfolder>/app.R` if your app is inside a subfolder of your repository).
+8. Leave **Automatically publish on push** enabled so future `git push` updates automatically redeploy your app.
+9. Click **Publish** and monitor the build log until your live app URL appears (e.g., `https://connect.posit.cloud/<your-username>/content/<content-id>`).
 
 ---
 
@@ -101,7 +95,7 @@ git push origin main
 
 | Error | Cause | Fix |
 | :--- | :--- | :--- |
-| `A manifest.json specifying R dependencies or an renv.lock file is required in your R project` | Missing `renv.lock` / `manifest.json`, not pushed to GitHub, or placed in the repo root instead of the app folder | Generate `renv.lock` (`renv::snapshot()`) or `manifest.json` (`rsconnect::writeManifest()`) **inside the same folder as `app.R`**, commit, and push. |
-| `there is no package called '...'` on Connect Cloud | You added `library(newpkg)` to `app.R` without updating `renv.lock` / `manifest.json` | Re-run `renv::snapshot()` (or `rsconnect::writeManifest()`), commit, and push. |
+| `A manifest.json specifying R dependencies or an renv.lock file is required in your R project` | Missing `renv.lock` / `manifest.json`, not pushed to GitHub, or placed in the repo root instead of the app folder | Run `source("setup.R")` **inside the same folder as `app.R`** to generate `renv.lock`, then commit and push. |
+| `there is no package called '...'` on Connect Cloud | You added `library(newpkg)` to `app.R` without updating `renv.lock` | Re-run `source("setup.R")`, commit `renv.lock`, and push. |
 | Build fails on `install.packages(...)` | `app.R` contains `install.packages()` | Remove `install.packages()` from `app.R`; Connect Cloud installs packages only from `renv.lock` / `manifest.json`. |
 | Unsupported R version error | Local `renv.lock` / `manifest.json` recorded an R version outside `4.0.0–4.6.0` | Use R `4.4.x` or `4.5.x` locally when generating `renv.lock` / `manifest.json`, or keep the provided `renv.lock` (`4.5.3`). |

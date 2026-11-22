@@ -30,16 +30,15 @@ ui <- dashboardPage(
   skin = "blue",
 
   # Top bar
-  dashboardHeader(title = "ER Injuries Explorer", titleWidth = 250),
+  dashboardHeader(title = "ER Injuries Explorer", titleWidth = 260),
 
-  # Left navigation & filter controls
+  # Left sidebar with all interactive filters
   dashboardSidebar(
-    width = 250,
-    sidebarMenu(
-      menuItem("Overview", tabName = "overview", icon = icon("chart-line")),
-      menuItem("Case Narratives", tabName = "narratives", icon = icon("file-medical"))
+    width = 260,
+    div(
+      style = "padding: 15px 15px 5px 15px; font-weight: 600; color: #b8c7ce;",
+      icon("sliders-h"), " Dashboard Filters"
     ),
-    hr(),
     selectInput("code", "Product", choices = prod_codes),
     radioButtons(
       "y",
@@ -47,10 +46,22 @@ ui <- dashboardPage(
       choices = c("Rate per 10,000" = "rate", "Estimated Count" = "count")
     ),
     sliderInput("age_range", "Age Range", min = 0, max = max_age, value = c(0, max_age)),
-    helpText("Source: NEISS 2017 ER Injury Data", style = "padding: 0 15px; color: #b8c7ce;")
+    checkboxGroupInput(
+      "sex_filter",
+      "Sex",
+      choices = c("Female" = "female", "Male" = "male"),
+      selected = c("female", "male"),
+      inline = TRUE
+    ),
+    numericInput("num_cases", "Sample Narratives to Show", value = 10, min = 5, max = 25, step = 5),
+    hr(style = "border-color: #3c4b57; margin: 12px 15px;"),
+    helpText(
+      "Source: NEISS 2017 ER Injury Data. Weighted estimates represent U.S. totals.",
+      style = "padding: 0 15px; color: #b8c7ce;"
+    )
   ),
 
-  # Main right-hand dashboard pane
+  # Main right-hand dashboard pane (all sections visible on one page)
   dashboardBody(
     # Right-pane header showing the currently selected product
     fluidRow(
@@ -72,39 +83,32 @@ ui <- dashboardPage(
       valueBoxOutput("median_age", width = 4)
     ),
 
-    # Switchable page content matching the sidebar menu items
-    tabItems(
-      # Tab 1: Plot + 3 top-5 summary tables
-      tabItem(
-        tabName = "overview",
-        fluidRow(
-          box(
-            title = "Injury Trend by Age and Sex",
-            status = "primary",
-            solidHeader = TRUE,
-            width = 12,
-            plotOutput("age_sex", height = 320)
-          )
-        ),
-        fluidRow(
-          box(title = "Top Diagnoses", status = "primary", solidHeader = TRUE, width = 4, tableOutput("diag")),
-          box(title = "Top Body Parts", status = "primary", solidHeader = TRUE, width = 4, tableOutput("body_part")),
-          box(title = "Top Locations", status = "primary", solidHeader = TRUE, width = 4, tableOutput("location"))
-        )
-      ),
+    # Age and sex injury trend chart
+    fluidRow(
+      box(
+        title = "Injury Trend by Age and Sex",
+        status = "primary",
+        solidHeader = TRUE,
+        width = 12,
+        plotOutput("age_sex", height = 320)
+      )
+    ),
 
-      # Tab 2: Sample ER visit notes
-      tabItem(
-        tabName = "narratives",
-        fluidRow(
-          box(
-            title = "Sample ER Case Narratives (First 15)",
-            status = "info",
-            solidHeader = TRUE,
-            width = 12,
-            tableOutput("cases_table")
-          )
-        )
+    # Three top-5 summary tables side by side
+    fluidRow(
+      box(title = "Top Diagnoses", status = "primary", solidHeader = TRUE, width = 4, tableOutput("diag")),
+      box(title = "Top Body Parts", status = "primary", solidHeader = TRUE, width = 4, tableOutput("body_part")),
+      box(title = "Top Locations", status = "primary", solidHeader = TRUE, width = 4, tableOutput("location"))
+    ),
+
+    # Sample ER visit notes below the charts & tables
+    fluidRow(
+      box(
+        title = "Sample ER Case Narratives",
+        status = "info",
+        solidHeader = TRUE,
+        width = 12,
+        tableOutput("cases_table")
       )
     )
   )
@@ -119,7 +123,8 @@ server <- function(input, output, session) {
       filter(
         prod_code == input$code,
         age >= input$age_range[1],
-        age <= input$age_range[2]
+        age <= input$age_range[2],
+        sex %in% input$sex_filter
       )
   })
 
@@ -159,7 +164,7 @@ server <- function(input, output, session) {
 
   # Line plot switching between injury rate and estimated count
   output$age_sex <- renderPlot({
-    validate(need(nrow(selected()) > 0, "No matching injuries for the selected age range."))
+    validate(need(nrow(selected()) > 0, "No matching injuries for the selected filters."))
     is_rate <- input$y == "rate"
     y_label <- if (is_rate) "Injuries per 10,000 People" else "Estimated Number of Injuries"
 
@@ -174,11 +179,13 @@ server <- function(input, output, session) {
       theme(legend.position = "top")
   }, res = 96)
 
-  # First 15 matching ER case narratives
+  # Sample ER case narratives (controlled by the sidebar input)
   output$cases_table <- renderTable({
-    validate(need(nrow(selected()) > 0, "No matching cases for the selected age range."))
+    validate(need(nrow(selected()) > 0, "No matching cases for the selected filters."))
+    req(input$num_cases)
+    n_rows <- max(1, min(25, as.integer(input$num_cases)))
     selected() |>
-      slice_head(n = 15) |>
+      slice_head(n = n_rows) |>
       transmute(
         Date = as.character(trmt_date),
         Age = as.integer(age),

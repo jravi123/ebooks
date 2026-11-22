@@ -25,8 +25,8 @@ injuries <- read_tsv(
 - It empowers data scientists to create interactive web applications **without requiring knowledge of HTML, CSS, or JavaScript**.
 - You can explore real-world, award-winning Shiny dashboards here:
   - [Posit Shiny Contest Winners](https://posit.co/blog/winners-of-the-3rd-annual-shiny-contest/)
-  - [Mastering Shiny (Hadley Wickham)](https://mastering-shiny.org/)
-  - [Posit Shiny Cheatsheet (PDF)](https://rstudio.github.io/cheatsheets/shiny.pdf)
+- [Mastering Shiny (Hadley Wickham)](https://mastering-shiny.org/)
+- [Posit Shiny Cheatsheet (PDF)](https://rstudio.github.io/cheatsheets/shiny.pdf)
 
 > **Note on Running Shiny**: A live Shiny web server (`shinyApp(ui, server)`) runs inside RStudio or on a Shiny server. In these interactive slides, you can inspect complete Shiny app scripts and run the underlying reactive data-wrangling and `ggplot2` pipelines directly in the browser!
 

@@ -110,6 +110,7 @@
 * FinalProject
     * [Final Project Guide (README.md)](final-project/README.md)
     * [BLS Data Script (fetch_bls_data.R)](final-project/fetch_bls_data.R)
+    * [3-Tab Starter Shiny App (app.R)](final-project/app.R)
     * [Shiny Template Guide (README.md)](shiny-project-er-injuries/README.md)
     * [Shiny App Template (app.R)](shiny-project-er-injuries/app.R)
     * [Shiny Setup Script (setup.R)](shiny-project-er-injuries/setup.R)

@@ -50,12 +50,12 @@ To let each panel set its own axis limits dynamically, use the `scales` argument
 *   `scales = "free_y"`: Allows the vertical axis to vary independently.
 *   `scales = "free"`: Allows both axes to scale independently.
 
-**How do we visualize the distribution of flight counts across highly unequal carriers without flattening smaller subgroups?**
+**How does the distribution of highway mileage differ across vehicle classes when small groups (`2seater` with 5 cars) and large groups (`suv` with 62 cars) use independent y-axis scales?**
 ```r
-# Allow each carrier panel to set its own y-axis limits
-ggplot(flights, aes(x = arr_delay)) +
-  geom_density() +
-  facet_wrap(~ carrier, scales = "free_y")
+# Allow each vehicle class panel to set its own y-axis limits
+ggplot(mpg, aes(x = hwy)) +
+  geom_histogram(binwidth = 3, fill = "steelblue", color = "white") +
+  facet_wrap(~ class, scales = "free_y")
 ```
 
 > [!CAUTION] The Analytical Danger of Free Scales
@@ -74,6 +74,11 @@ ggplot(mpg, aes(x = cty, y = hwy)) +
 
 ### Two Variable Grid Facets: `facet_grid()`
 `facet_grid(row_variable ~ column_variable)` creates a 2D matrix of subplots, cross-tabulating two categorical columns:
+
+| Function | Layout Structure | Best For | Example |
+| :--- | :--- | :--- | :--- |
+| **`facet_wrap(~ var)`** | 1D ribbon of panels wrapped into rows/columns | One categorical variable (or a small number of combinations) | `facet_wrap(~ class, nrow = 1)` |
+| **`facet_grid(rows ~ cols)`** | Strict 2D matrix (rows = var 1, cols = var 2) | Cross-tabulating two categorical variables | `facet_grid(rows = vars(drv), cols = vars(cyl))` |
 
 **How does engine size affect highway fuel efficiency across a 2D matrix of drivetrain types (rows) and cylinder counts (columns)?**
 ```r
@@ -267,13 +272,13 @@ aatemp %>%
 ```
 
 #### 🏔️ Alternative 3: Ridgeline Plot (Requires `ggridges` package - Desktop R only)
-> [!CAUTION] webR / Browser Sandbox Limitation
-> The `ggridges` package is an external, third-party package and is **not pre-compiled or available in sandboxed webR/browser-based interactive environments**.
+> [!CAUTION] Browser Environment Limitation
+> The `ggridges` package is an external, third-party package and is **not pre-compiled or available in browser-based interactive R environments**.
 > 
 > To run ridgeline plots, you must use a **local desktop installation of RStudio** where you can run `install.packages("ggridges")` first.
 
 **How do the monthly temperature peaks and distribution shapes transition across seasons from January to December?**
-```
+```r-norun
 library(ggridges)
 
 # Continuous TMAX on x-axis, grouping month factor on y-axis
@@ -324,7 +329,37 @@ aatemp %>%
 
 ## Hands-on Exercises
 
-### Exercise 1: Engine Class Breakdown
+### Exercise 1: Fixing the Continuous Boxplot Trap (Warmup)
+**How do city mileage distributions compare across 4-, 5-, 6-, and 8-cylinder engines, and why must `cyl` be converted to a `factor()`?**
+
+*Analytical Guidance*:
+Using the `mpg` dataset:
+1. Map `factor(cyl)` to the x-axis and `cty` to the y-axis so `geom_boxplot()` draws one box per cylinder group instead of a single wide box.
+2. Fill the boxplots with `"lightblue"` and add clear title and axis labels with `labs()`.
+
+```r
+# Write your code below and click Run Code
+```
+
+<details>
+<summary>Click to view Answer</summary>
+
+```r
+library(tidyverse)
+
+ggplot(mpg, aes(x = factor(cyl), y = cty)) +
+  geom_boxplot(fill = "lightblue") +
+  labs(
+    title = "City Mileage by Engine Cylinder Count",
+    x = "Cylinders",
+    y = "City Mileage (MPG)"
+  )
+```
+</details>
+
+---
+
+### Exercise 2: Engine Class Breakdown with `facet_wrap()` (Basic)
 **How does the relationship between engine size and highway mileage differ across front-wheel, rear-wheel, and 4WD configurations, and which vehicle classes dominate each category?**
 
 *Analytical Guidance*:
@@ -351,7 +386,7 @@ ggplot(mpg, aes(x = displ, y = hwy, color = class)) +
 
 ---
 
-### Exercise 2: Flipped Sales Statistics
+### Exercise 3: Readable Horizontal Boxplots with `coord_flip()` (Applied)
 **How does highway mileage distribute across different vehicle classes, and how can we present these distributions side-by-side when category labels are long?**
 
 *Analytical Guidance*:
@@ -372,5 +407,82 @@ library(tidyverse)
 ggplot(mpg, aes(x = class, y = hwy, fill = class)) +
   geom_boxplot() +
   coord_flip()
+```
+</details>
+
+---
+
+### Exercise 4: Two-Way Matrix Grid & Trend Lines with `facet_grid()` (Intermediate)
+**How does the linear relationship between engine displacement and highway mileage behave across every combination of drivetrain (`drv`) and cylinder count (`cyl`)?**
+
+*Analytical Guidance*:
+Cross-tabulate two categorical variables in `mpg` using `facet_grid()`:
+1. Plot `displ` (x) vs. `hwy` (y) with semi-transparent points (`alpha = 0.6`).
+2. Add a straight linear trend line per panel using `geom_smooth(method = "lm", se = FALSE, color = "red")`.
+3. Use `facet_grid(rows = vars(drv), cols = vars(cyl))` and add clear labels with `labs()`.
+
+```r
+# Write your code below and click Run Code
+```
+
+<details>
+<summary>Click to view Answer</summary>
+
+```r
+library(tidyverse)
+
+ggplot(mpg, aes(x = displ, y = hwy)) +
+  geom_point(alpha = 0.6) +
+  geom_smooth(method = "lm", se = FALSE, color = "red") +
+  facet_grid(rows = vars(drv), cols = vars(cyl)) +
+  labs(
+    title = "Engine Size vs. Highway Mileage by Drivetrain and Cylinders",
+    x = "Engine Displacement (L)",
+    y = "Highway Mileage (MPG)"
+  )
+```
+</details>
+
+---
+
+### Exercise 5: High-Density Overplotting & Consecutive Differences (Challenge)
+**How can we reveal structure in a 53,940-row scatter plot AND visualize large month-to-month unemployment jumps on a polar calendar?**
+
+*Analytical Guidance*:
+Complete both parts using datasets bundled in `ggplot2`:
+1. **Part A (`diamonds`)**: Plot `carat` vs. `price` with `geom_point(alpha = 1/50, color = "darkblue")` and facet by diamond cut (`facet_wrap(~ cut)`).
+2. **Part B (`economics`)**: Create a padded consecutive difference column `econ_jumps <- economics` with `econ_jumps$jump <- abs(c(NA, diff(econ_jumps$unemploy)))`. Subset non-`NA` rows where `jump > 300`, extract the month (`month(date)` from `lubridate`), and plot a polar bar chart of how many large jumps occurred in each month (`aes(x = factor(month(date)))`, `geom_bar(fill = "orange")`, `coord_polar()`).
+
+```r
+# Write your code below and click Run Code
+```
+
+<details>
+<summary>Click to view Answer</summary>
+
+```r
+library(tidyverse)
+library(lubridate)
+
+# Part A: High-density alpha + faceting on 53,940 diamonds
+ggplot(diamonds, aes(x = carat, y = price)) +
+  geom_point(alpha = 1/50, color = "darkblue") +
+  facet_wrap(~ cut) +
+  labs(title = "Diamond Carat vs. Price by Cut Quality")
+
+# Part B: Consecutive unemployment jumps (> 300k) on a polar calendar
+econ_jumps <- economics
+econ_jumps$jump <- abs(c(NA, diff(econ_jumps$unemploy)))
+large_jumps <- econ_jumps[!is.na(econ_jumps$jump) & econ_jumps$jump > 300, ]
+
+ggplot(large_jumps, aes(x = factor(month(date)))) +
+  geom_bar(fill = "orange", color = "white") +
+  coord_polar() +
+  theme_minimal() +
+  labs(
+    title = "Large Monthly Unemployment Jumps (>300k) by Month",
+    x = "Month",
+    y = "Count of Large Jumps"
+  )
 ```
 </details>

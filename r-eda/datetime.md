@@ -100,6 +100,24 @@ parse_date_time("2026 Jan 15, 12:00:00", orders = "Y b d, H:M:S")
 * **`d`**: Day number.
 * **`HMS`**: Hour-Minute-Second.
 
+Base R's `as.Date(x, format = ...)` also accepts these `%`-prefixed format codes when working with custom regional date strings:
+
+```r
+# Base R explicit format string vs. lubridate shortcut
+as.Date("03-Mar-2026", format = "%d-%b-%Y")
+dmy("03-Mar-2026")
+```
+
+### `lubridate` Parsing & Component Extraction Quick Reference
+
+| Task | Functions | Example |
+| :--- | :--- | :--- |
+| **Parse Dates** | `ymd()`, `mdy()`, `dmy()` | `mdy("March 8, 2025")` |
+| **Parse Date-Times** | `ymd_hms()`, `mdy_hm()`, `dmy_hms()` | `ymd_hm("2026-10-31 18:30")` |
+| **Flexible Formats** | `parse_date_time(x, orders)` | `parse_date_time("2026 Jan 15, 12:00:00", "Y b d, H:M:S")` |
+| **Construct from Parts** | `make_date()`, `make_datetime()` | `make_date(2026, 1, 15)` |
+| **Extract Components** | `year()`, `month()`, `day()`, `yday()`, `wday()`, `hour()` | `wday(today(), label = TRUE)` |
+
 ---
 
 ### D. Numerical Component Construction
@@ -137,28 +155,39 @@ Once parsed, you can easily pull out sub-components of dates:
 ```r
 right_now <- now()
 
-year(right_now)   # Extract year (e.g. 2026)
-month(right_now)  # Extract month number
-day(right_now)    # Extract day number (alias: mday())
-yday(right_now)   # Extract day of the year (Julian date: 1-366)
-wday(right_now)   # Extract day of the week (1 = Sunday, 7 = Saturday)
-hour(right_now)   # Extract hour
-minute(right_now) # Extract minute
-second(right_now) # Extract second
+year(right_now)                 # Extract year (e.g. 2026)
+month(right_now, label = TRUE)  # Extract abbreviated month label (e.g. "Jul")
+day(right_now)                  # Extract day number (alias: mday())
+yday(right_now)                 # Extract day of the year (Julian date: 1-366)
+wday(right_now, label = TRUE)   # Extract weekday label ("Sun", "Mon", ...)
+hour(right_now)                 # Extract hour
+minute(right_now)               # Extract minute
+second(right_now)               # Extract second
+
+# Date components can also be modified in-place using assignment
+sample_date <- ymd("2020-05-10")
+year(sample_date) <- 2026
+print(sample_date)
+
+# Date vectors support standard summary statistics
+project_dates <- ymd(c("2026-01-10", "2026-03-15", "2026-07-01"))
+c(min = min(project_dates), median = median(project_dates), max = max(project_dates))
 ```
 
 ---
 
 ### Time Math & Spans
-Subtracting two date objects returns a **`difftime`** object representing the raw elapsed time difference:
+Subtracting two date objects returns a **`difftime`** object representing the raw elapsed time difference. Use `difftime(t2, t1, units = ...)` when you want explicit units such as `"weeks"` or `"hours"`:
 
 ```r
-# Simple date subtraction
+# Simple date subtraction and explicit unit differences
 ymd("2026-01-04") - mdy("12/16/2025")
 # Output: Time difference of 19 days
+
+difftime(ymd("2026-04-28"), ymd("2026-03-03"), units = "weeks")
 ```
 
-To add exact periods or offsets, use `lubridate`'s offset functions:
+To add or subtract calendar offsets, use `lubridate`'s period functions such as `minutes()`, `days()`, `weeks()`, `months()`, and `years()`:
 
 ```r
 right_now <- now()
@@ -166,8 +195,9 @@ right_now <- now()
 # Add exactly 10 minutes
 right_now + minutes(10)
 
-# Add exactly 7 weeks
+# Add exactly 7 weeks or subtract 1 calendar month
 right_now + weeks(7)
+today() - months(1)
 ```
 
 ---
@@ -175,8 +205,10 @@ right_now + weeks(7)
 ### Durations vs. Periods
 `lubridate` provides two distinct classes for handling time spans:
 
-1. **Durations (`dyears`, `ddays`, etc.)**: Represent exact elapsed seconds (where 1 day is always exactly $86,400$ seconds).
-2. **Periods (`years`, `days`, etc.)**: Represent human calendar time, adjusting for leap years and Daylight Saving Time shifts.
+| Span Class | Constructor Functions | Unit Definition | DST & Leap-Year Behavior | Best Used For |
+| :--- | :--- | :--- | :--- | :--- |
+| **Durations** | `dseconds()`, `dminutes()`, `dhours()`, `ddays()`, `dyears()` | Exact fixed seconds (1 day = $86,400$ sec) | Ignores clock jumps; shifts clock hour across DST | Physical elapsed time, physics/server telemetry |
+| **Periods** | `seconds()`, `minutes()`, `hours()`, `days()`, `months()`, `years()` | Human calendar units | Adjusts for 23/25-hour DST days and leap years | Recurring appointments, billing cycles, reminders |
 
 #### The DST Pitfall
 What happens if you add exactly one day to March 8, 2025, at 1:00 PM in Detroit (the day DST springs forward)?
@@ -274,12 +306,50 @@ This reveals a striking pattern: flights that depart near the end of the hour ex
 
 ## Hands-on Exercises
 
-### Exercise 1: Subscription Lifespan Analysis
-**How can we calculate the exact active duration of subscriber accounts in both days and weeks from raw date-of-birth and cancellation strings?**
+### Exercise 1 (Warmup): Parsing Mixed Formats & Extracting Calendar Components
+**How can we standardize dates formatted in different regional styles and inspect their calendar months, day-of-year indices, and weekday names?**
+
+*Analytical Guidance*:
+Practice parsing and extracting date components:
+1. Parse `"April 15, 2026"` with `mdy()`, `"2026-10-31 18:30"` with `ymd_hm()`, and `"31/12/2026"` with `dmy()`.
+2. Combine the three calendar dates (`as_date(...)`) into a vector `milestones`.
+3. Extract `year()`, `month(..., label = TRUE)`, `yday()`, and `wday(..., label = TRUE)` and print a summary tibble.
+
+```r
+# Write your code below and click Run Code
+```
+
+<details>
+<summary>Click to view Answer</summary>
+
+```r
+library(tidyverse)
+library(lubridate)
+
+d1 <- mdy("April 15, 2026")
+d2 <- as_date(ymd_hm("2026-10-31 18:30"))
+d3 <- dmy("31/12/2026")
+
+milestones <- c(d1, d2, d3)
+
+tibble(
+  date = milestones,
+  yr = year(milestones),
+  mo = month(milestones, label = TRUE),
+  day_of_year = yday(milestones),
+  weekday = wday(milestones, label = TRUE)
+)
+```
+</details>
+
+---
+
+### Exercise 2 (Basic): Subscription Lifespan Analysis
+**How can we calculate the exact active duration of subscriber accounts in both days and weeks from raw signup and cancellation strings?**
 
 *Analytical Guidance*:
 Calculate and format elapsed customer lifespans. Your analysis should:
-1. Parse a customer signup string `"03-Mar-2026"` and cancellation string `"28-Apr-2026"` into `Date` objects. (Hint: `"03-Mar-2026"` uses `%b` for abbreviated month name, i.e., format = `"%d-%b-%Y"`).
+1. Parse a customer signup string `"03-Mar-2026"` and cancellation string `"28-Apr-2026"` into `Date` objects using `as.Date(..., format = "%d-%b-%Y")` (or `dmy()`).
 2. Calculate the difference in **days** using simple subtraction.
 3. Calculate the difference in **weeks** using **`difftime()`**.
 4. Print both calculations on the console.
@@ -311,7 +381,41 @@ print(weeks_active) # Time difference of 8 weeks
 
 ---
 
-### Exercise 2: Vectorized Project Deadline Calculations
+### Exercise 3 (Applied): Navigating Daylight Saving Time Shifts (`ddays` vs `days` & `with_tz`)
+**Why do physical durations (`ddays(1)`) and human periods (`days(1)`) give different clock times across a Daylight Saving Time transition, and how do we convert the result across timezones?**
+
+*Analytical Guidance*:
+Observe DST arithmetic and timezone translation:
+1. Parse `"2025-03-08 13:00"` with `ymd_hm(..., tz = "America/Detroit")` into `start_dt`.
+2. Add `ddays(1)` (exact $86,400$ seconds) vs. `days(1)` (1 calendar day) and print both results side-by-side.
+3. Convert `start_dt + days(1)` to `"Europe/London"` time using `with_tz()`.
+
+```r
+# Write your code below and click Run Code
+```
+
+<details>
+<summary>Click to view Answer</summary>
+
+```r
+library(lubridate)
+
+start_dt <- ymd_hm("2025-03-08 13:00", tz = "America/Detroit")
+
+after_duration <- start_dt + ddays(1)
+after_period   <- start_dt + days(1)
+london_equiv   <- with_tz(after_period, "Europe/London")
+
+cat("Start (Detroit):       ", format(start_dt), "\n")
+cat("+ ddays(1) (Duration): ", format(after_duration), "\n")
+cat("+ days(1)  (Period):   ", format(after_period), "\n")
+cat("London time:           ", format(london_equiv), "\n")
+```
+</details>
+
+---
+
+### Exercise 4 (Intermediate): Vectorized Project Deadline Calculations
 **How can we parse a list of historical project milestones, calculate target anniversary reminders set exactly one month in advance, and adjust past reminders to the next year?**
 
 *Analytical Guidance*:
@@ -353,5 +457,45 @@ upcoming_reminders <- if_else(
 )
 
 print(upcoming_reminders)
+```
+</details>
+
+---
+
+### Exercise 5 (Challenge): Diurnal Airport Temperature Profiles (`nycflights13::weather`)
+**How does average January hourly temperature vary throughout the day across NYC's three airports (`EWR`, `JFK`, `LGA`)?**
+
+*Analytical Guidance*:
+Analyze hourly weather telemetry using `nycflights13::weather`:
+1. Filter `weather` to January 2013 (`time_hour >= ymd("2013-01-01")`, `time_hour < ymd("2013-02-01")`).
+2. Extract the hour of the day with `hr = hour(time_hour)`.
+3. Group by `origin` and `hr`, summarize `mean_temp = mean(temp, na.rm = TRUE)`, and plot `hr` vs. `mean_temp` colored by `origin` with `geom_line()`.
+
+```r
+# Write your code below and click Run Code
+```
+
+<details>
+<summary>Click to view Answer</summary>
+
+```r
+library(tidyverse)
+library(lubridate)
+library(nycflights13)
+
+weather |>
+  filter(time_hour >= ymd("2013-01-01"), time_hour < ymd("2013-02-01")) |>
+  mutate(hr = hour(time_hour)) |>
+  group_by(origin, hr) |>
+  summarize(mean_temp = mean(temp, na.rm = TRUE), .groups = "drop") |>
+  ggplot(aes(x = hr, y = mean_temp, color = origin)) +
+  geom_line(linewidth = 1) +
+  labs(
+    title = "January 2013 Diurnal Temperature Cycle by NYC Airport",
+    x = "Hour of Day",
+    y = "Mean Temperature (F)",
+    color = "Airport"
+  ) +
+  theme_minimal()
 ```
 </details>

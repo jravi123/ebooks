@@ -22,22 +22,14 @@ Hadley Wickham established three core rules that define a dataset as **tidy**:
 2. **Each observation** must have its own row.
 3. **Each value** must get its own individual cell.
 
-Any dataset that fails to meet these criteria is classified as **messy**.
+Any dataset that fails to meet these criteria is classified as **messy**. The four built-in WHO tuberculosis tables (`table1`, `table2`, `table3`, `table4a`/`table4b`) illustrate how tidy vs. messy layouts differ:
 
-```
-    Tidy Data Structure:
-    
-       Column = Variable
-          ↓
-     ┌──────────┬──────────┬──────────┐
-     │ Country  │   Year   │  Cases   │
-     ├──────────┼──────────┼──────────┤
- Row │   USA    │   1999   │   745    │  ← Row = A Single Observation
-     │   USA    │   2000   │   2348   │
-     └──────────┴──────────┴──────────┘
-                            ▲
-                        Cell = One Value
-```
+| Dataset | Layout Description | Tidy Rule Violated | Reshaping Remedy |
+| :--- | :--- | :--- | :--- |
+| **`table1`** | One column per variable (`country`, `year`, `cases`, `population`), one country-year per row | None (Tidy) | Ready for `mutate()` & `ggplot()` |
+| **`table2`** | Variable names (`cases`, `population`) stored inside a `type` column | Rule 1 (Variables in rows) | `pivot_wider()` |
+| **`table3`** | Combined `"cases/population"` string in a single `rate` cell | Rule 3 (Two values per cell) | `separate_wider_delim()` |
+| **`table4a` & `table4b`** | Calendar years (`1999`, `2000`) spread across column headers in split tables | Rule 1 (Values as headers) | `pivot_longer()` |
 
 ### The Tidyverse Contract
 Why do we care so much about tidiness? Tidy data acts as a **structural contract** that all packages inside the `tidyverse` respect. Because every tool (`dplyr`, `ggplot2`, `tidyr`) expects to receive tidy data and guarantees to output tidy data, you can chain dozens of operations together using the pipe operator (`|>`) without worrying about mismatched structures.
@@ -107,15 +99,11 @@ table1 |>
 
 When a variable is spread across multiple column headers (as in `table4a`), we need to "melt" those columns into a narrower, taller table. We achieve this using **`pivot_longer()`**:
 
-```
-     Wide Format (table4a):             Pivoted Long Format:
-     ┌─────────┬────────┬────────┐      ┌─────────┬────────┬──────────┐
-     │ Country │  1999  │  2000  │  ⇒   │ Country │  Year  │ TB_Cases │
-     ├─────────┼────────┼────────┤      ├─────────┼────────┼──────────┤
-     │   USA   │  745   │  2348  │      │   USA   │  1999  │   745    │
-     └─────────┴────────┴────────┘      │   USA   │  2000  │   2348   │
-                                        └─────────┴────────┴──────────┘
-```
+| `pivot_longer()` Mapping | Source Element in Wide `table4a` | Target Element in Long Output |
+| :--- | :--- | :--- |
+| **`cols`** | Header columns `c("1999", "2000")` | Columns selected to collapse downward |
+| **`names_to`** | Column header text (`"1999"`, `"2000"`) | New column `"year"` (stored initially as `<chr>`) |
+| **`values_to`** | Numeric cell counts (`745`, `2348`, ...) | New column `"tb_cases"` aligned beside each year |
 
 ### Key Parameters:
 * **`cols`**: The columns you want to collapse (specified by name, index, or selection helpers).
@@ -123,13 +111,14 @@ When a variable is spread across multiple column headers (as in `table4a`), we n
 * **`values_to`**: A character string defining the name of the new column that will store the cell *values* nested under those headers.
 
 ```r
-# Pivot table4a using column names
+# Pivot table4a using column names, then parse numeric year
 table4a |>
   pivot_longer(
     cols = c("1999", "2000"),
     names_to = "year",
     values_to = "tb_cases"
-  )
+  ) |>
+  mutate(year = parse_number(year))
 
 # Equivalent pivot using column index positions
 table4a |>
@@ -140,21 +129,18 @@ table4a |>
   )
 ```
 
+*Note*: Because column headers are stored as text labels, `pivot_longer()` creates `year` as `<chr>`. Using `parse_number(year)` converts `"1999"` and `"2000"` into numeric values ready for continuous plotting or arithmetic.
+
 ---
 
 ## 4. Making Data Wider: `pivot_wider()`
 
 When a single observation is scattered across multiple rows (as in `table2`), we need to flatten the rows out into distinct columns. We achieve this using **`pivot_wider()`**:
 
-```
-     Long Format (table2):               Pivoted Wide Format:
-     ┌─────────┬──────┬────────────┐     ┌─────────┬──────┬───────┬────────────┐
-     │ Country │ Year │    Type    │  ⇒  │ Country │ Year │ Cases │ Population │
-     ├─────────┼──────┼────────────┤     ├─────────┼──────┼───────┼────────────┤
-     │   USA   │ 1999 │   cases    │     │   USA   │ 1999 │  745  │  19987071  │
-     │   USA   │ 1999 │ population │     └─────────┴──────┴───────┴────────────┘
-     └─────────┴──────┴────────────┘
-```
+| Direction | Function | Core Arguments | Table Shape Change | When to Use |
+| :--- | :--- | :--- | :--- | :--- |
+| **Wide $\to$ Long** | `pivot_longer()` | `cols`, `names_to`, `values_to` | More rows, fewer columns | Variable values (`1999`, `2000`) appear as column headers |
+| **Long $\to$ Wide** | `pivot_wider()` | `names_from`, `values_from` | Fewer rows, more columns | Multiple variables (`cases`, `population`) share one label/value pair |
 
 ### Key Parameters:
 * **`names_from`**: The column containing the categorical values that will become our new column *headers*.
@@ -278,7 +264,11 @@ messy_table <- tibble(
   Region = c("East", "West", NA)
 )
 
-# 1. Reassign missing sales to 0 and missing regions to "Unknown"
+# 1. Drop any row where Sales is missing
+messy_table |>
+  drop_na(Sales)
+
+# 2. Reassign missing sales to 0 and missing regions to "Unknown"
 messy_table |>
   replace_na(list(
     Sales = 0,
@@ -290,7 +280,38 @@ messy_table |>
 
 ## Hands-on Exercises
 
-### Exercise 1: Standardizing Epidemiological Observations
+### Exercise 1 (Warmup): Lengthening Yearly Headers with `pivot_longer()`
+**How can we tidy tuberculosis case counts when calendar years are spread across separate column headers instead of stored inside a single `year` variable?**
+
+*Analytical Guidance*:
+Reshape the messy `table4a` dataset from wide to long format. Your analysis should:
+1. Pivot columns `c("1999", "2000")` into `names_to = "year"` and `values_to = "cases"`.
+2. Convert the new `year` column from character text to numeric values using `parse_number()`.
+3. Print the resulting tidy table.
+
+```r
+# Write your code below and click Run Code
+```
+
+<details>
+<summary>Click to view Answer</summary>
+
+```r
+library(tidyverse)
+
+table4a |>
+  pivot_longer(
+    cols = c("1999", "2000"),
+    names_to = "year",
+    values_to = "cases"
+  ) |>
+  mutate(year = parse_number(year))
+```
+</details>
+
+---
+
+### Exercise 2 (Basic): Standardizing Epidemiological Observations with `pivot_wider()`
 **How can we restructure our raw tuberculosis tracking log so that country cases and population counts are stored in separate, clean variable columns instead of stacked row values?**
 
 *Analytical Guidance*:
@@ -320,7 +341,39 @@ table2 |>
 
 ---
 
-### Exercise 2: Airport Passenger Traffic Timelines
+### Exercise 3 (Applied): Splitting Combined Rate Cells with `separate_wider_delim()`
+**How do we fix a table where two distinct numeric measurements (`cases` and `population`) are packed inside a single character string separated by a slash?**
+
+*Analytical Guidance*:
+Tidy up the messy `table3` dataset by splitting combined cells. Your analysis should:
+1. Use `separate_wider_delim()` to split `rate` on `delim = "/"` into `c("cases", "population")`.
+2. Convert both `cases` and `population` from `<chr>` to `<dbl>` using `across(c(cases, population), parse_number)`.
+3. Compute `case_rate = (cases / population) * 10000` and print the final tidy tibble.
+
+```r
+# Write your code below and click Run Code
+```
+
+<details>
+<summary>Click to view Answer</summary>
+
+```r
+library(tidyverse)
+
+table3 |>
+  separate_wider_delim(
+    cols = rate,
+    delim = "/",
+    names = c("cases", "population")
+  ) |>
+  mutate(across(c(cases, population), parse_number)) |>
+  mutate(case_rate = (cases / population) * 10000)
+```
+</details>
+
+---
+
+### Exercise 4 (Intermediate): Airport Passenger Traffic Timelines
 **How do monthly flight departure volumes compare across the three major NYC airports, and how can we present this as a clean, wide timeline matrix for executive review?**
 
 *Analytical Guidance*:
@@ -351,7 +404,7 @@ flights |>
 
 ---
 
-### Exercise 3: Tracking Historical Weather Patterns
+### Exercise 5 (Challenge): Tracking Historical Weather Patterns with Zero Fill
 **How have monthly storm frequency distributions behaved across years since 2011, and how can we generate a zero-filled frequency matrix to visualize seasonal occurrences?**
 
 *Analytical Guidance*:

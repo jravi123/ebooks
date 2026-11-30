@@ -110,6 +110,14 @@ sim2 |>
 # 1             1     0     0     0  # Belongs to reference category 'a'
 # 2             1     1     0     0  # Belongs to category 'b'
 # 3             1     0     1     0  # Belongs to category 'c'
+
+# Verify that Intercept = mean(y[x == 'a']) and xb = mean(y[x == 'b']) - mean(y[x == 'a'])
+sim2_mdl <- lm(y ~ x, data = sim2)
+print(coef(sim2_mdl))
+
+sim2 |>
+  group_by(x) |>
+  summarize(group_mean = mean(y))
 ```
 
 ---
@@ -157,22 +165,21 @@ In this case:
 * This means that adding one core is modeled to increase performance by exactly $431$ points, regardless of whether we move from 1 to 2 cores, or from 3 to 4 cores.
 * This forces a constant linear step, whereas the categorical model allows the differences between groups to be non-linear.
 
+| Predictor Treatment | R Formula Syntax | Model Behavior | Best Used When |
+| :--- | :--- | :--- | :--- |
+| **Categorical (`factor`)** | `y ~ clock + factor(cores)` | Fits separate intercept offset per distinct level | Categories have few discrete levels or non-linear jumps |
+| **Continuous Numeric** | `y ~ clock + cores` | Fits one constant slope across unit increases | Variable spans many numeric values with steady linear effect |
+
 ---
 
 ## Part 3: Predictor Selection & Stepwise Regression
 
 When we have dozens of variables in a dataset, how do we select the best subset?
 
-```
-                         Variable Selection Rules:
-                         
-       Model Goal                       Analytical Strategy
-    ─────────────────                 ─────────────────────────────
-     • Interpretability                Seek the smallest possible model (parsimony)
-                                       with high explanatory power.
-     • Predictive Accuracy             Utilize more predictors, but risk overfitting 
-                                       (model performs poorly on new test data).
-```
+| Modeling Goal | Predictor Selection Strategy | Primary Pitfall |
+| :--- | :--- | :--- |
+| **Interpretability** | Seek the smallest possible model (parsimony) with strong explanatory power | Dropping a true confounding variable |
+| **Predictive Accuracy** | Include more informative predictors and compare adjusted $R^2$ | Overfitting noise or losing rows to missing values (`NA`) |
 
 Always guide variable selection with domain knowledge, rather than relying blindly on automated algorithms.
 
@@ -212,12 +219,55 @@ summary(cpu_model_2)
 3. Repeat this process: identify and drop the next insignificant column (e.g., `featureSize`, `transistors`, and `dieSize`).
 4. **The Missingness Reward**: Along the way, notice that as we eliminate columns prone to missingness, R can rescue rows formerly dropped due to `NA` values. This increases our sample size, degrees of freedom, and statistical power!
 
+### Diagnosing Singularities (`NA` Coefficients)
+What happens if a predictor is completely constant (zero variance, like `cores = 1` across every 1992 CPU in `int92.dat`), or is an exact linear combination of another column? R prints `NA` for that coefficient because it cannot estimate an independent slope:
+
+```r
+# Constant columns produce NA coefficients (1 not defined because of singularities)
+constant_df <- tibble(x = c(1, 2, 3, 4), constant_col = 1, y = c(2, 4, 6, 8))
+summary(lm(y ~ x + constant_col, data = constant_df))
+```
+
 ---
 
 ## Hands-on Exercises
 
-### Exercise 1: Multi-variable Automobile Efficiency
-**How does engine displacement, cylinder count, and vehicle drivetrain type interact to explain highway fuel efficiency in modern cars?**
+### Exercise 1 (Warmup): Verifying Reference Levels & Dummy Offsets on `sim2`
+**How does R's `lm()` encode categorical predictors behind the scenes, and how can we confirm that group means match the regression coefficients?**
+
+*Analytical Guidance*:
+Inspect dummy-variable encoding in `modelr::sim2`:
+1. Inspect the design matrix using `model_matrix(sim2, y ~ x)`.
+2. Fit `sim2_mdl <- lm(y ~ x, data = sim2)` and print its coefficients.
+3. Group `sim2` by `x`, compute `mean_y = mean(y)` and `offset_from_a = mean_y - first(mean_y)`, and confirm the offsets match the `xb`, `xc`, and `xd` slopes.
+
+```r
+# Write your code below and click Run Code
+```
+
+<details>
+<summary>Click to view Answer</summary>
+
+```r
+library(tidyverse)
+library(modelr)
+
+model_matrix(sim2, y ~ x) |> head(6)
+
+sim2_mdl <- lm(y ~ x, data = sim2)
+print(coef(sim2_mdl))
+
+sim2 |>
+  group_by(x) |>
+  summarize(mean_y = mean(y)) |>
+  mutate(offset_from_a = mean_y - first(mean_y))
+```
+</details>
+
+---
+
+### Exercise 2 (Basic): Multi-Variable Automobile Efficiency
+**How do engine displacement, cylinder count, and vehicle drivetrain type interact to explain highway fuel efficiency in modern cars?**
 
 *Analytical Guidance*:
 Fit a multiple linear regression. Your analysis should:
@@ -251,13 +301,13 @@ summary(mpg_multi_model)
 
 ---
 
-### Exercise 2: Visualizing Multi-variable Predictions
+### Exercise 3 (Applied): Visualizing Multi-variable Predictions
 **How can we visualize the exact regression slopes and categorical offsets computed by our model on a scatter plot?**
 
 *Analytical Guidance*:
 Plot the multiple regression lines. Your analysis should:
 1. Load `library(tidyverse)` and `library(modelr)`.
-2. Reuse your fitted `mpg_multi_model` from Exercise 1.
+2. Fit `mpg_multi_model <- lm(hwy ~ displ + cyl + drv, data = mpg)`.
 3. Append predictions to the `mpg` dataset using **`add_predictions()`**.
 4. Plot the raw scatter points of displacement (`displ`) vs. highway mileage (`hwy`), color-coded by drivetrain type (`drv`).
 5. Overlay the model predictions as distinct lines using **`geom_line()`**, map the `y` aesthetic to `pred`, and color-code by `drv`.
@@ -287,5 +337,85 @@ ggplot(mpg, aes(x = displ, y = hwy, color = drv)) +
        subtitle = "Slopes and Offsets generated from OLS model",
        x = "Engine Size (Liters)", y = "Highway MPG", color = "Drivetrain") +
   theme_minimal()
+```
+</details>
+
+---
+
+### Exercise 4 (Intermediate): Iterative Predictor Pruning with `update()` (`mtcars`)
+**How do we simplify a bloated multiple regression model step-by-step using `update()` without hurting adjusted $R^2$?**
+
+*Analytical Guidance*:
+Practice backward pruning on `mtcars`:
+1. Fit `m1 <- lm(mpg ~ wt + hp + disp + drat, data = mtcars)` and print `summary(m1)`.
+2. Use `update()` to drop `disp` (`m2 <- update(m1, . ~ . - disp)`) and then drop `drat` (`m3 <- update(m2, . ~ . - drat)`).
+3. Compare `adj.r.squared` across `m1`, `m2`, and `m3` to verify that removing insignificant predictors improves or preserves parsimonious fit.
+
+```r
+# Write your code below and click Run Code
+```
+
+<details>
+<summary>Click to view Answer</summary>
+
+```r
+m1 <- lm(mpg ~ wt + hp + disp + drat, data = mtcars)
+summary(m1)
+
+m2 <- update(m1, . ~ . - disp)
+m3 <- update(m2, . ~ . - drat)
+summary(m3)
+
+c(
+  m1_adj_R2 = summary(m1)$adj.r.squared,
+  m2_adj_R2 = summary(m2)$adj.r.squared,
+  m3_adj_R2 = summary(m3)$adj.r.squared
+)
+```
+</details>
+
+---
+
+### Exercise 5 (Challenge): Multi-Predictor Log-Price Diamond Model
+**How much additional price variance can we explain in `diamonds` when we add categorical `cut` and `color` alongside `log(carat)` in a multiple regression?**
+
+*Analytical Guidance*:
+Build and compare a multi-predictor log-price model:
+1. Prepare `diamonds_clean <- diamonds |> mutate(cut = factor(cut, ordered = FALSE), color = factor(color, ordered = FALSE))` so R uses standard treatment dummy variables instead of polynomial contrasts.
+2. Fit `mdl_simple <- lm(log(price) ~ log(carat), data = diamonds_clean)` and `mdl_multi <- lm(log(price) ~ log(carat) + cut + color, data = diamonds_clean)`.
+3. Compare their `adj.r.squared` values, then predict USD prices (`exp(pred)`) for a 1.0-carat `"Ideal"` `"D"` diamond vs. a 1.0-carat `"Fair"` `"J"` diamond.
+
+```r
+# Write your code below and click Run Code
+```
+
+<details>
+<summary>Click to view Answer</summary>
+
+```r
+library(tidyverse)
+library(modelr)
+
+diamonds_clean <- diamonds |>
+  mutate(
+    cut = factor(cut, ordered = FALSE),
+    color = factor(color, ordered = FALSE)
+  )
+
+mdl_simple <- lm(log(price) ~ log(carat), data = diamonds_clean)
+mdl_multi  <- lm(log(price) ~ log(carat) + cut + color, data = diamonds_clean)
+
+c(
+  simple_adj_R2 = summary(mdl_simple)$adj.r.squared,
+  multi_adj_R2  = summary(mdl_multi)$adj.r.squared
+)
+
+tibble(
+  carat = c(1.0, 1.0),
+  cut   = c("Ideal", "Fair"),
+  color = c("D", "J")
+) |>
+  add_predictions(mdl_multi) |>
+  mutate(predicted_usd = round(exp(pred), 2))
 ```
 </details>

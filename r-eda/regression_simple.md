@@ -115,6 +115,14 @@ $$\text{resid}_i = y_i - \hat{y}_i = y_i - (\hat{a}_0 + \hat{a}_1 x_i)$$
 
 If a model successfully captures all systematic patterns, the residuals should look like random, normally distributed noise around a mean of zero. If residuals show patterns, there is more modeling work to do!
 
+You can also pass a brand-new grid tibble into `add_predictions(mdl)` to evaluate predictions at specific input values (such as $x = 0, 5, 10$):
+
+```r
+# Predict y for specific new values of x
+tibble(x = c(0, 5, 10)) |>
+  add_predictions(mdl)
+```
+
 ---
 
 ## Part 3: Deconstructing the `summary.lm()` Output
@@ -128,18 +136,16 @@ summary(mdl)
 ### Key Summary Components:
 
 #### A. The Coefficients Block
-```
-Coefficients:
-            Estimate Std. Error t value Pr(>|t|)    
-(Intercept)  4.22082    0.86884   4.858 1.05e-05 ***
-x            2.05153    0.14001  14.653  < 2e-16 ***
-```
-* **Estimate**: The computed parameters.
-  * Intercept ($\hat{a}_0 = 4.22$): The expected value of $y$ when $x = 0$.
-  * Slope ($\hat{a}_1 = 2.05$): For every 1-unit increase in $x$, $y$ increases by 2.05 units on average.
-* **Std. Error**: Standard deviation of the parameter estimate. Measures uncertainty.
+
+| Term | Estimate (`sim1`) | Std. Error | t value | `Pr(>|t|)` | Analytical Meaning |
+| :--- | :---: | :---: | :---: | :---: | :--- |
+| `(Intercept)` | `4.22082` | `0.86884` | `4.858` | `1.05e-05 ***` | Expected $y$ when $x = 0$ ($\hat{a}_0$) |
+| `x` | `2.05153` | `0.14001` | `14.653` | `< 2e-16 ***` | Average change in $y$ per 1-unit increase in $x$ ($\hat{a}_1$) |
+
+* **Estimate**: The computed OLS parameters.
+* **Std. Error**: Standard deviation of the parameter estimate, measuring estimation uncertainty.
 * **t value**: The Student t-statistic ($\text{Estimate} / \text{Std. Error}$).
-* **Pr(>|t|)**: The p-value. The probability of observing this slope under the null hypothesis ($a_1 = 0$). A p-value $< 0.05$ indicates statistical significance.
+* **Pr(>|t|)**: The p-value testing the null hypothesis ($a_1 = 0$). A p-value $< 0.05$ indicates statistical significance.
 
 #### B. The Residuals Section
 Provides quantile distributions (Min, 1Q, Median, 3Q, Max) of errors. For valid linear models, we expect residuals normally distributed around zero:
@@ -157,6 +163,25 @@ Provides quantile distributions (Min, 1Q, Median, 3Q, Max) of errors. For valid 
   Where **$\text{SSy} = \sum (y_i - \bar{y})^2$** is the sum of squared differences from the mean.
   * *Important rule*: Adding more variables to a model always increases $R^2$, even if those variables are useless!
 * **F-statistic**: Tests the joint hypothesis that all coefficients are simultaneously zero.
+
+```r
+# Verify SSy, SSe, and R-squared directly from sim1 residuals
+sim1_diag <- sim1 |> add_residuals(mdl)
+SSy <- sum((sim1_diag$y - mean(sim1_diag$y))^2)
+SSe <- sum(sim1_diag$resid^2)
+R2_manual <- 1 - (SSe / SSy)
+
+c(manual_R2 = R2_manual, summary_R2 = summary(mdl)$r.squared)
+```
+
+### Regression Diagnostics Checklist
+
+| Diagnostic Check | Healthy OLS Pattern | Warning Sign | Next Modeling Step |
+| :--- | :--- | :--- | :--- |
+| **Residuals Histogram** | Bell-shaped and centered near `0` | Strong skew or multiple peaks | Try `log()` transforms or check missing variables |
+| **Residuals vs. Fitted Plot** | Random cloud around `y = 0` | Funnel shape (heteroscedasticity) or curve | Transform outcome/predictors or add non-linear terms |
+| **Clustering in Residuals** | Uniform scatter across $x$ | Distinct separated bands/clusters | Include missing categorical grouping variables (Chapter 19) |
+| **Slope `Pr(>|t|)`** | `< 0.05` (statistically significant) | `> 0.05` (indistinguishable from noise) | Re-evaluate or prune unnecessary predictors |
 
 ---
 
@@ -242,7 +267,75 @@ The log-log transformation yields:
 
 ## Hands-on Exercises
 
-### Exercise 1: Exploring Carat-Price Linear Models
+### Exercise 1 (Warmup): Fitting OLS & Generating Grid Predictions on `sim1`
+**How do we fit a linear model, verify how R calculates its $t$-statistics, and predict outcomes for new input values?**
+
+*Analytical Guidance*:
+Explore OLS regression on `modelr::sim1`:
+1. Fit `mdl <- lm(y ~ x, data = sim1)` and extract the coefficient table via `summary(mdl)$coefficients`.
+2. Compute `Estimate / Std. Error` to verify it matches the `t value` column.
+3. Pass a new grid `tibble(x = c(0, 10, 20))` into `add_predictions(mdl)` to inspect the predicted `y` values.
+
+```r
+# Write your code below and click Run Code
+```
+
+<details>
+<summary>Click to view Answer</summary>
+
+```r
+library(tidyverse)
+library(modelr)
+
+mdl <- lm(y ~ x, data = sim1)
+coef_tbl <- summary(mdl)$coefficients
+print(coef_tbl)
+
+# Verify t value = Estimate / Std. Error
+print(coef_tbl[, "Estimate"] / coef_tbl[, "Std. Error"])
+
+# Predict y on a custom grid of x values
+tibble(x = c(0, 10, 20)) |>
+  add_predictions(mdl)
+```
+</details>
+
+---
+
+### Exercise 2 (Basic): Computing $R^2$ Manually on `mpg`
+**How can we calculate $\text{SSy}$, $\text{SSe}$, and $R^2$ from scratch using `add_residuals()` to verify how much variance in highway mileage is explained by engine displacement?**
+
+*Analytical Guidance*:
+Regress highway mileage on engine size:
+1. Fit `mpg_lm <- lm(hwy ~ displ, data = mpg)` and attach residuals using `add_residuals(mpg_lm)`.
+2. Compute `SSy <- sum((mpg_diag$hwy - mean(mpg_diag$hwy))^2)` and `SSe <- sum(mpg_diag$resid^2)`.
+3. Compute `1 - SSe / SSy` and confirm it matches `summary(mpg_lm)$r.squared`.
+
+```r
+# Write your code below and click Run Code
+```
+
+<details>
+<summary>Click to view Answer</summary>
+
+```r
+library(tidyverse)
+library(modelr)
+
+mpg_lm <- lm(hwy ~ displ, data = mpg)
+mpg_diag <- mpg |> add_residuals(mpg_lm)
+
+SSy <- sum((mpg_diag$hwy - mean(mpg_diag$hwy))^2)
+SSe <- sum(mpg_diag$resid^2)
+R2_manual <- 1 - (SSe / SSy)
+
+c(manual_R2 = R2_manual, summary_R2 = summary(mpg_lm)$r.squared)
+```
+</details>
+
+---
+
+### Exercise 3 (Applied): Exploring Carat-Price Linear Models
 **How does a simple linear model behave when predicting diamond prices based on carat weight, and what are its standard error limits?**
 
 *Analytical Guidance*:
@@ -276,16 +369,15 @@ summary(diamonds_lm)
 
 ---
 
-### Exercise 2: Evaluating Residual Normality
-**How can we diagnose whether our simple carat-price model violates linear regression assumptions by analyzing residual error distributions?**
+### Exercise 4 (Intermediate): Evaluating Residual Normality & Heteroscedasticity
+**How can we diagnose whether our simple carat-price model violates linear regression assumptions by analyzing residual error distributions and fitted-vs-residual scatter plots?**
 
 *Analytical Guidance*:
 Generate and plot model residuals. Your analysis should:
 1. Load `library(tidyverse)` and `library(modelr)`.
-2. Reuse your fitted `diamonds_lm` model from Exercise 1.
-3. Append residuals to the `diamonds` dataset using **`add_residuals()`**.
-4. Plot a histogram of these residuals (`resid`) using `geom_histogram()`.
-5. Evaluate whether the errors are normally distributed around zero.
+2. Fit `diamonds_lm <- lm(price ~ carat, data = diamonds)`.
+3. Append both predictions and residuals to `diamonds` using **`add_predictions()`** and **`add_residuals()`**.
+4. Plot a histogram of `resid` using `geom_histogram()`, and create a second diagnostic scatter plot of `pred` vs. `resid` with a horizontal dashed reference line at `0`.
 
 ```r
 # Write your code below and click Run Code
@@ -300,17 +392,60 @@ library(modelr)
 
 # Refit model
 diamonds_lm <- lm(price ~ carat, data = diamonds)
+diamonds_diag <- diamonds |>
+  add_predictions(diamonds_lm) |>
+  add_residuals(diamonds_lm)
 
-# Append residuals and plot
-diamonds |>
-  add_residuals(diamonds_lm) |>
-  ggplot(aes(x = resid)) +
+# 1. Histogram of residuals
+ggplot(diamonds_diag, aes(x = resid)) +
   geom_histogram(bins = 50, fill = "royalblue", color = "white") +
   labs(title = "Residual Distribution of Untransformed Carat Model",
        x = "Residual Error ($)", y = "Count") +
   theme_minimal()
 
-# Observe: The residual histogram is highly skewed and non-normal, 
-# confirming that the simple untransformed linear model is inappropriate.
+# 2. Residuals vs. Predicted Values
+ggplot(diamonds_diag, aes(x = pred, y = resid)) +
+  geom_point(alpha = 0.15, color = "steelblue") +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "red") +
+  labs(title = "Residuals vs. Predicted Price (Notice Funnel Shape & Curvature)",
+       x = "Predicted Price ($)", y = "Residual ($)") +
+  theme_minimal()
+```
+</details>
+
+---
+
+### Exercise 5 (Challenge): Log-Log Feature Engineering & Back-Transformed Predictions
+**How much does a log-log transformation improve our diamond price model, and how do we convert log-scale predictions back into dollar estimates?**
+
+*Analytical Guidance*:
+Compare linear vs. log-log models on `diamonds`:
+1. Fit `raw_mdl <- lm(price ~ carat, data = diamonds)` and `log_mdl <- lm(log(price) ~ log(carat), data = diamonds)`.
+2. Compare `summary(raw_mdl)$r.squared` vs. `summary(log_mdl)$r.squared`.
+3. Create `new_gems <- tibble(carat = c(0.5, 1.0, 1.5, 2.0))`, add log-price predictions using `add_predictions(log_mdl)`, and back-transform `pred` into dollars via `predicted_usd = exp(pred)`.
+
+```r
+# Write your code below and click Run Code
+```
+
+<details>
+<summary>Click to view Answer</summary>
+
+```r
+library(tidyverse)
+library(modelr)
+
+raw_mdl <- lm(price ~ carat, data = diamonds)
+log_mdl <- lm(log(price) ~ log(carat), data = diamonds)
+
+c(
+  raw_R2 = summary(raw_mdl)$r.squared,
+  log_log_R2 = summary(log_mdl)$r.squared
+)
+
+# Back-transform log(price) predictions into USD via exp()
+tibble(carat = c(0.5, 1.0, 1.5, 2.0)) |>
+  add_predictions(log_mdl) |>
+  mutate(predicted_usd = round(exp(pred), 2))
 ```
 </details>

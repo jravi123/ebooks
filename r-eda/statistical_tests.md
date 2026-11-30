@@ -32,6 +32,10 @@ premium_prices <- diamonds |> filter(cut == "Premium") |> pull(price)
 # Perform a two-sample t-test (two-sided, unequal variances)
 t_result <- t.test(ideal_prices, premium_prices)
 print(t_result)
+
+# Equivalent formula interface using two-group filtered data
+mpg_2drive <- mpg |> filter(drv %in% c("f", "r"))
+t.test(cty ~ drv, data = mpg_2drive)
 ```
 
 The output displays the t-statistic, degrees of freedom, p-value, 95% confidence interval, and sample means. A p-value less than $0.05$ indicates a statistically significant difference in mean prices.
@@ -40,7 +44,10 @@ The output displays the t-statistic, degrees of freedom, p-value, 95% confidence
 
 ## 2. Comparing Three or More Means: ANOVA (`aov()`)
 
-When you want to compare means of a continuous variable across **three or more groups** (e.g., comparing diamond prices across *all* 5 cuts: Fair, Good, Very Good, Premium, and Ideal), a t-test is insufficient. Running multiple pairwise t-tests increases the chance of a false positive. Instead, use **ANOVA (Analysis of Variance)**.
+When you want to compare means of a continuous variable across **three or more groups** (e.g., comparing diamond prices across *all* 5 cuts: Fair, Good, Very Good, Premium, and Ideal), a t-test is insufficient.
+
+### Why Not Just Run Multiple T-Tests? (Type I Error Inflation)
+With $k = 5$ cut groups, there are $\binom{5}{2} = 10$ pairwise comparisons. Even if every group truly had the exact same mean in reality, testing 10 pairs at $\alpha = 0.05$ raises the **Family-Wise Error Rate (FWER)** of getting at least one false positive to $1 - (1 - 0.05)^{10} \approx 40.1\%$! **ANOVA (Analysis of Variance)** avoids this inflation by testing all group means simultaneously in one overall $F$-test.
 
 In R, fit an ANOVA model using `aov()` and inspect it with `summary()`:
 
@@ -62,7 +69,7 @@ summary(anova_model)
 
 ## 3. Relationships Between Categorical Variables: Chi-squared Test (`chisq.test()`)
 
-The **Chi-squared ($x^2$) test of independence** is used to determine if there is a significant association between two categorical variables.
+The **Chi-squared ($\chi^2$) test of independence** is used to determine if there is a significant association between two categorical variables.
 
 It works by comparing:
 1. **Observed Frequencies:** The actual counts in your dataset cross-tabulated.
@@ -111,18 +118,18 @@ print(cor_result)
 
 ## Summary of Test Selection
 
-| Variables Type | Goal | R Function |
-| :--- | :--- | :--- |
-| **1 Continuous vs. 2 Groups** | Compare Means | `t.test(group1, group2)` |
-| **1 Continuous vs. 3+ Groups** | Compare Means | `aov(numeric ~ category)` |
-| **2 Categorical Variables** | Test Association | `chisq.test(table(var1, var2))` |
-| **2 Continuous Variables** | Test Linear Relation | `cor.test(var1, var2)` |
+| Variable Types | Goal | Null Hypothesis ($H_0$) | Key Metric | R Function |
+| :--- | :--- | :--- | :--- | :--- |
+| **1 Continuous vs. 2 Groups** | Compare Means | Group means are equal ($\mu_1 = \mu_2$) | $t$-statistic, $p$-value | `t.test(x, y)` or `t.test(y ~ grp)` |
+| **1 Continuous vs. 3+ Groups** | Compare Means | All group means are equal ($\mu_1 = \dots = \mu_k$) | $F$-statistic, $\text{Pr}(>F)$ | `aov(numeric ~ category)` |
+| **2 Categorical Variables** | Test Association | Variables are independent | $\chi^2$ statistic, $p$-value | `chisq.test(table(v1, v2))` |
+| **2 Continuous Variables** | Test Linear Relation | Correlation is zero ($r = 0$) | Pearson $r$, $p$-value | `cor.test(v1, v2)` |
 
 ---
 
 ## Hands-on Exercises
 
-### Exercise 1: T-test on Vehicle Drivetrain
+### Exercise 1 (Warmup): T-test on Vehicle Drivetrain
 Determine if there is a statistically significant difference in city fuel efficiency (`cty`) between front-wheel drive (`"f"`) and rear-wheel drive (`"r"`) vehicles in the `mpg` dataset.
 Write R code to:
 1. Filter the `mpg` dataset to extract `cty` for front-wheel drive (`drv == "f"`).
@@ -151,36 +158,7 @@ print(drv_t_test)
 
 ---
 
-### Exercise 2: Association of Vehicle Class and Drivetrain
-Test if there is a significant association between the type of vehicle `class` (e.g. compact, SUV) and its drivetrain layout `drv` in the `mpg` dataset.
-Write R code to:
-1. Create a contingency table of `class` vs. `drv` using `table()`.
-2. Run `chisq.test()` on the contingency table and print the result.
-3. Check the p-value to determine if they are independent.
-
-```r
-# Write your code below and click Run Code
-```
-
-<details>
-<summary>Click to view Answer</summary>
-
-```r
-library(tidyverse)
-
-# Create table
-vehicle_table <- table(mpg$class, mpg$drv)
-print(vehicle_table)
-
-# Run Chi-squared test
-vehicle_chi <- chisq.test(vehicle_table)
-print(vehicle_chi)
-```
-</details>
-
----
-
-### Exercise 3: Engine Displacement vs. City Mileage
+### Exercise 2 (Basic): Engine Displacement vs. City Mileage Correlation
 Test if there is a significant linear correlation between a vehicle's engine size (`displ`) and its city fuel efficiency (`cty`).
 Write R code to:
 1. Perform a correlation test using `cor.test()` on `mpg$displ` and `mpg$cty`.
@@ -199,5 +177,90 @@ library(tidyverse)
 # Perform correlation test
 engine_cor <- cor.test(mpg$displ, mpg$cty)
 print(engine_cor)
+```
+</details>
+
+---
+
+### Exercise 3 (Applied): Comparing Mileage Across All Vehicle Classes (`aov()`)
+Instead of comparing only two groups, test whether average highway fuel efficiency (`hwy`) differs significantly across all seven vehicle `class` categories in `mpg`.
+Write R code to:
+1. Fit a one-way ANOVA model regressing `hwy ~ class` using `aov()`.
+2. Inspect `summary()` on your fitted model to check the $F$-statistic and $\text{Pr}(>F)$ p-value.
+
+```r
+# Write your code below and click Run Code
+```
+
+<details>
+<summary>Click to view Answer</summary>
+
+```r
+library(tidyverse)
+
+class_anova <- aov(hwy ~ class, data = mpg)
+summary(class_anova)
+```
+</details>
+
+---
+
+### Exercise 4 (Intermediate): Association of Vehicle Class and Drivetrain (`chisq.test()`)
+Test if there is a significant association between the type of vehicle `class` (e.g. compact, SUV) and its drivetrain layout `drv` in the `mpg` dataset.
+Write R code to:
+1. Create a contingency table of `class` vs. `drv` using `table()`.
+2. Run `chisq.test()` on the contingency table and print both the test result and its `$expected` counts (note: sparse categories in `mpg` can trigger a small-cell approximation warning, which is expected here).
+
+```r
+# Write your code below and click Run Code
+```
+
+<details>
+<summary>Click to view Answer</summary>
+
+```r
+library(tidyverse)
+
+# Create table
+vehicle_table <- table(mpg$class, mpg$drv)
+print(vehicle_table)
+
+# Run Chi-squared test and inspect expected counts
+vehicle_chi <- chisq.test(vehicle_table)
+print(vehicle_chi)
+print(round(vehicle_chi$expected, 2))
+```
+</details>
+
+---
+
+### Exercise 5 (Challenge): Complete Environmental Hypothesis Audit (`airquality`)
+Conduct a multi-test statistical investigation on R's built-in `airquality` dataset (`Ozone`, `Wind`, `Temp`, `Month`):
+1. Test the linear relationship between wind speed (`Wind`) and ozone concentration (`Ozone`) using `cor.test()`.
+2. Run a two-sample `t.test()` comparing daily temperatures (`Temp`) in July (`Month == 7`) vs. May (`Month == 5`).
+3. Run an ANOVA (`aov()`) testing whether mean `Ozone` differs significantly across all five summer months (`factor(Month)`), printing `summary()`.
+
+```r
+# Write your code below and click Run Code
+```
+
+<details>
+<summary>Click to view Answer</summary>
+
+```r
+library(tidyverse)
+
+# 1. Correlation between Wind and Ozone
+wind_ozone_cor <- cor.test(airquality$Wind, airquality$Ozone)
+print(wind_ozone_cor)
+
+# 2. T-test comparing July vs. May temperatures
+july_temp <- airquality |> filter(Month == 7) |> pull(Temp)
+may_temp  <- airquality |> filter(Month == 5) |> pull(Temp)
+print(t.test(july_temp, may_temp))
+
+# 3. ANOVA of Ozone across all months
+ozone_aov <- aov(Ozone ~ factor(Month), data = airquality)
+summary(ozone_aov)
 ```
 </details>

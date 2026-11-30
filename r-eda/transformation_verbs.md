@@ -134,20 +134,24 @@ print(head(small_table))
   ```r
   select(mpg, !c(model, year))
   ```
-* **Selection Helpers**: Find columns matching string patterns:
-  * `starts_with("abc")`: Columns starting with "abc".
-  * `ends_with("xyz")`: Columns ending with "xyz".
-  * `contains("efg")`: Columns containing "efg".
+* Selection Helpers: Find columns matching string patterns or data types:
+  * `starts_with("abc")`: Columns starting with `"abc"`.
+  * `ends_with("xyz")`: Columns ending with `"xyz"`.
+  * `contains("efg")`: Columns containing `"efg"`.
+  * `where(is.numeric)`: Columns matching a type predicate (`is.numeric`, `is.character`).
   * `everything()`: Selects all remaining columns (useful for relocating columns to the front).
 
   ```r
   # Select columns starting with "c" and everything else
-  select(mpg, starts_with("c"), everything())
+  select(mpg, starts_with("c"), everything()) |> head(2)
+
+  # Select only numeric columns
+  select(mpg, where(is.numeric)) |> head(2)
   ```
 
 ---
 
-## 2. Filtering Rows: `filter()`
+## 4. Filtering Rows & Deduplicating: `filter()` and `distinct()`
 
 `filter()` extracts a subset of rows based on one or more logical conditions.
 
@@ -208,9 +212,20 @@ filter(mpg, cyl %in% c(4, 5))
 # filter(mpg, !is.na(cty))
 ```
 
+### Removing Duplicate Rows: `distinct()`
+To inspect unique category values or deduplicate rows across one or more columns, use **`distinct()`**:
+
+```r
+# Extract unique vehicle manufacturers
+mpg |> distinct(manufacturer) |> head(5)
+
+# Extract unique combinations of class and drivetrain
+mpg |> distinct(class, drv) |> head(6)
+```
+
 ---
 
-## 3. Creating/Modifying Columns: `mutate()` & `transmute()`
+## 5. Creating & Modifying Columns: `mutate()` and `transmute()`
 
 `mutate()` adds new columns to your dataset while preserving the existing columns. If the new column name matches an existing name, it overwrites it.
 
@@ -229,6 +244,27 @@ mpg_converted <- mutate(mpg,
   hwy_rounded = round(hwy_metric, 1)
 )
 ```
+
+### Dropping Columns Inside `mutate()` & Scaling Features
+* **Dropping a column**: Assign `NULL` to a column inside `mutate()` to remove it.
+* **Standardizing (Z-scores & Min-Max)**: Apply vector functions (`mean()`, `sd()`, `min()`, `max()`) across entire columns inside `mutate()`:
+
+```r
+# Drop a temporary column with NULL
+df_temp <- mutate(mpg, temp_metric = displ * 10)
+df_clean <- mutate(df_temp, temp_metric = NULL)
+"temp_metric" %in% colnames(df_clean) # FALSE
+
+# Compute Z-score and Min-Max scaled highway mileage
+mpg |>
+  mutate(
+    z_hwy = (hwy - mean(hwy)) / sd(hwy),
+    scaled_hwy = (hwy - min(hwy)) / (max(hwy) - min(hwy))
+  ) |>
+  select(model, hwy, z_hwy, scaled_hwy) |>
+  head(3)
+```
+
 ### B. Conditional Evaluation with `if_else()`
 Often, you want to calculate new column values based on a logical condition (e.g., if-then-else logic). The `dplyr` package provides a highly optimized, type-safe function called **`if_else()`**:
 
@@ -257,8 +293,7 @@ Base R contains a built-in `ifelse()` function, but `dplyr`'s `if_else()` is sig
 # Using if_else() inside mutate()
 mpg_coded <- mpg |>
   mutate(efficiency = if_else(hwy > 30, "Highly Efficient", "Standard"))
-
----
+```
 
 ### C. Keep Only New Columns: `transmute()`
 
@@ -277,13 +312,21 @@ print(head(mpg_transmuted))
 ```
 
 This is especially clean when you want to build a brand new scaled representation of your table from scratch!
-```
 
 ---
 
-## 4. Combining Operations: The Pipe Operator (`|>`)
+## 6. Combining Operations: The Pipe Operator (`|>`) & Real-World Flight Logs (`nycflights13`)
 
-Instead of writing nested functions (like `mutate(filter(select(...)))`) or saving intermediate data variables, we use R's native **pipe operator `|>`** (or the magrittr pipe `%>%`). 
+Instead of writing nested functions (like `mutate(filter(select(...)))`) or saving intermediate data variables, we use R's native **pipe operator `|>`** (or the magrittr pipe `%>%`).
+
+| Verb | Primary Job | Example |
+| :--- | :--- | :--- |
+| `select()` | Pick, drop, or reorder **columns** | `select(mpg, model, hwy)` |
+| `filter()` | Keep **rows** matching logical conditions | `filter(mpg, hwy > 30)` |
+| `distinct()` | Return **unique** rows or column combinations | `distinct(mpg, class, drv)` |
+| `mutate()` | Add or overwrite **columns** (keeps existing ones) | `mutate(mpg, ratio = displ / hwy)` |
+| `transmute()` | Add new **columns** and drop all others | `transmute(mpg, model, ratio = displ / hwy)` |
+| `pull()` | Extract a single column as a bare **vector** | `pull(mpg, hwy)` |
 
 The pipe takes the output of the expression on its left and passes it as the **first argument** to the function on its right:
 
@@ -302,9 +345,24 @@ final_result <- mpg |>
 print(final_result)
 ```
 
+### Real-World Example: NYC Flights (`nycflights13`)
+The `nycflights13` package includes `flights`, logging 336,776 flights departing New York City (`JFK`, `LGA`, `EWR`) in 2013:
+
+```r
+library(nycflights13)
+library(tidyverse)
+
+# Inspect flights that departed more than 60 minutes late
+flights |>
+  select(carrier, flight, origin, dest, dep_delay, arr_delay) |>
+  filter(dep_delay > 60) |>
+  mutate(net_gain = dep_delay - arr_delay) |>
+  head(3)
+```
+
 ---
 
-## 5. Statistical Pitfalls and Biases in Data Transformation
+## 7. Statistical Pitfalls and Biases in Data Transformation
 
 When writing data transformation pipelines (like subsetting rows with `filter()` or standardizing values with `mutate()`), it is incredibly easy to introduce silent statistical biases. While these concepts are critical for getting accurate summaries and visualizations today, they will become even more vital during predictive modeling covered in future chapters.
 
@@ -325,7 +383,38 @@ Below is a summary of the key pitfalls to watch out for during Exploratory Data 
 
 ## Hands-on Exercises
 
-### Exercise 1: Narrowing Down the Fleet
+### Exercise 1: Selecting Columns & Unique Combinations (Warmup)
+**Which columns in `mpg` start with `"c"`, and how many unique manufacturer-drivetrain combinations exist in the dataset?**
+
+*Analytical Guidance*:
+Practice `select()` helpers and `distinct()` on `mpg`:
+1. Select all columns starting with `"c"` (`starts_with("c")`) along with `hwy`, and print the first 5 rows (`head(5)`).
+2. Use `distinct(mpg, manufacturer, drv)` to find all unique manufacturer-drivetrain pairs, and print the count of unique pairs using `nrow()`.
+
+```r
+# Write your code below and click Run Code
+```
+
+<details>
+<summary>Click to view Answer</summary>
+
+```r
+library(tidyverse)
+
+mpg |>
+  select(starts_with("c"), hwy) |>
+  head(5)
+
+unique_pairs <- mpg |>
+  distinct(manufacturer, drv)
+
+print(paste("Unique manufacturer-drivetrain pairs:", nrow(unique_pairs)))
+```
+</details>
+
+---
+
+### Exercise 2: Narrowing Down the Fleet (Basic)
 **Which high-efficiency vehicle models manufactured by Honda or Toyota achieve more than 30 miles per gallon on the highway, and what are their respective city and highway efficiency profiles?**
 
 *Analytical Guidance*:
@@ -352,7 +441,7 @@ mpg |>
 
 ---
 
-### Exercise 2: Fuel Cost Calculator
+### Exercise 3: Fuel Cost Calculator (Applied)
 **What are the projected city driving fuel costs for driving 100 miles across our smallest-displacement engines, and how do we compute these costs?**
 
 *Analytical Guidance*:
@@ -384,7 +473,7 @@ mpg |>
 
 ---
 
-### Exercise 3: Rescaling Data (Min-Max Scaling)
+### Exercise 4: Rescaling Data (Min-Max Scaling) (Intermediate)
 **How can we transform a vector of raw scientific measurements so that all values are scaled proportionally onto a standard range from 0 to 1?**
 
 *Analytical Guidance*:
@@ -417,7 +506,7 @@ d |>
 
 ---
 
-### Exercise 4: Topcoding Outliers
+### Exercise 5: Topcoding Outliers with `if_else()` (Intermediate)
 **How can we censor a distribution of raw values to prevent extreme positive or negative outliers from skewing our downstream statistical models?**
 
 *Analytical Guidance*:
@@ -452,6 +541,44 @@ d |>
 # Nested approach (Alternative)
 d |>
   mutate(x = if_else(x > 1, 1, if_else(x < -1, -1, x)))
+```
+</details>
+
+---
+
+### Exercise 6: NYC Flights Delay Gain Pipeline (Challenge)
+**For severely delayed JFK departures (60+ minutes late), did pilots tend to recover time in the air or lose even more time before arrival?**
+
+*Analytical Guidance*:
+Build a multi-verb pipeline on `flights` from `nycflights13`:
+1. Filter for flights departing `origin == "JFK"` where neither `dep_delay` nor `arr_delay` is missing (`!is.na(dep_delay), !is.na(arr_delay)`), and `dep_delay >= 60`.
+2. Use `mutate()` to compute `time_made_up = dep_delay - arr_delay` and a label `status = if_else(time_made_up > 0, "Recovered Time", "Lost More Time")`.
+3. Use `select()` to keep `carrier`, `flight`, `dest`, `dep_delay`, `arr_delay`, `time_made_up`, and `status`, and display the first 6 rows (`head(6)`).
+
+```r
+# Write your code below and click Run Code
+```
+
+<details>
+<summary>Click to view Answer</summary>
+
+```r
+library(nycflights13)
+library(tidyverse)
+
+flights |>
+  filter(
+    origin == "JFK",
+    !is.na(dep_delay),
+    !is.na(arr_delay),
+    dep_delay >= 60
+  ) |>
+  mutate(
+    time_made_up = dep_delay - arr_delay,
+    status = if_else(time_made_up > 0, "Recovered Time", "Lost More Time")
+  ) |>
+  select(carrier, flight, dest, dep_delay, arr_delay, time_made_up, status) |>
+  head(6)
 ```
 </details>
 

@@ -35,24 +35,37 @@ print(customers)
 When working with larger datasets, you cannot print the whole table to the console. R provides helpful functions to inspect tables:
 * **`dim(df)`**: Returns dimensions (rows, columns).
 * **`nrow(df)`** / **`ncol(df)`**: Returns the number of rows or columns.
+* **`colnames(df)`**: Lists all column names.
 * **`head(df, n)`**: Prints the first `n` rows.
 * **`str(df)`**: Displays the structure of the data frame (column types, dimensions).
 * **`summary(df)`**: Provides statistical summary statistics for each column.
 
 ```r
-# Inspect customer data frame structure
+# Inspect customer data frame structure, dimensions, and column names
+print(dim(customers))
+print(colnames(customers))
 str(customers)
 ```
 
 ---
 
 ## 3. Selecting Columns and Rows (Indexing)
-Like vectors, data frames use square brackets `[row, column]` for indexing.
+Like vectors, data frames use square brackets `[row, column]` for indexing. Every cell sits at the intersection of a **row** (observation) and a **column** (variable):
 
-* **`df[row, col]`**: Gets value at specific row and column.
-* **`df[row, ]`**: Returns the entire row as a sub-table.
-* **`df[, col]`**: Returns the entire column as a vector.
-* **`df$col`**: Fast syntax to get a column as a vector.
+| Row Index | Col 1: `Name` | Col 2: `Age` | Col 3: `ActiveStatus` |
+| :--- | :--- | :---: | :---: |
+| **Row 1** | `"Alice"` | `25` | `TRUE` |
+| **Row 2** | `"Bob"` | `32` | `FALSE` |
+| **Row 3** | `"Charlie"` | `19` | `TRUE` |
+
+| Expression | What It Selects | Return Type |
+| :--- | :--- | :--- |
+| `customers[1, 2]` | Single cell at Row 1, Column 2 (`25`) | Scalar value (`numeric`) |
+| `customers[2, ]` | Entire Row 2 (`"Bob"`, `32`, `FALSE`) | 1-row `data.frame` |
+| `customers[, 1]` | Entire Column 1 (`"Alice"`, `"Bob"`, `"Charlie"`) | `character` vector |
+| `customers$Age` | Entire `Age` column (`25`, `32`, `19`) | `numeric` vector |
+
+You can also add or update a column directly with `$` (e.g., `customers$IsAdult <- customers$Age >= 21`).
 
 ```r
 # Get Alice's Age (Row 1, Column 2)
@@ -64,8 +77,10 @@ print(customers[2, ])
 # Get all Names (Column 1)
 print(customers[, 1]) # "Alice" "Bob" "Charlie"
 
-# Alternative: Get all Ages using $
+# Alternative: Get all Ages using $, and add a calculated column
 print(customers$Age)  # 25 32 19
+customers$IsAdult <- customers$Age >= 21
+print(customers)
 ```
 
 ---
@@ -110,9 +125,14 @@ patients <- data.frame(
 )
 ```
 
-Using `sort(patients$HR)` yields the values `68 72 80 95`, but throws away their association to patient names. 
+Using `sort(patients$HR)` yields `68 72 80 95`, but throws away which patient has which heart rate! Instead, `order(patients$HR)` returns the **row positions** needed to sort the whole table in sync (`indices = c(4, 2, 1, 3)`):
 
-Instead, we use `order(patients$HR)` to retrieve the sorted row positions:
+| Original Row | `Name` | `HR` | Position in `order(patients$HR)` | Resulting Sorted Row |
+| :---: | :--- | :---: | :--- | :--- |
+| `1` | `Alice` | `80` | 3rd smallest (index `1`) | Row 1: `David` (`68`) |
+| `2` | `Bob` | `72` | 2nd smallest (index `2`) | Row 2: `Bob` (`72`) |
+| `3` | `Charlie` | `95` | 4th smallest (index `3`) | Row 3: `Alice` (`80`) |
+| `4` | `David` | `68` | 1st smallest (index `4`) | Row 4: `Charlie` (`95`) |
 
 ```r
 indices <- order(patients$HR)
@@ -121,15 +141,6 @@ print(indices)  # Output: 4 2 1 3 (Row 4 is smallest, then 2, 1, 3)
 # Pass the indices to the row position inside square brackets to sort the entire table:
 sorted_patients <- patients[indices, ]
 print(sorted_patients)
-```
-
-**Output:**
-```text
-     Name HR
-4   David 68
-2     Bob 72
-1   Alice 80
-3 Charlie 95
 ```
 
 ---
@@ -155,6 +166,10 @@ print(class(cust_tibble))
 
 ```r
 glimpse(cust_tibble)
+
+# Many packages bundle ready-to-use tibbles, such as ggplot2::mpg (car fuel economy)
+library(ggplot2)
+print(head(mpg, 3))
 ```
 
 ---
@@ -237,7 +252,7 @@ To write a data frame back to disk, use **`write_csv()`**:
 ### Native R Binary Files: RDS
 If you want to save a complex R object (like a list, factor, or model) while preserving its exact classes (e.g. maintaining factor levels), write it to an **RDS** binary file using **`write_rds()`** and read it with **`read_rds()`**:
 
-```
+```r-norun
 # Save to RDS
 # write_rds(combined_cols, "my_dataset.rds")
 
@@ -249,12 +264,12 @@ If you want to save a complex R object (like a list, factor, or model) while pre
 
 ## Hands-on Exercises
 
-### Exercise 1: Building a Sales Ledger
-Create a data frame representing sales transactions with three columns: `Product` (values `"Laptop"`, `"Mouse"`, `"Keyboard"`), `Price` (values `1200`, `25`, `75`), and `Quantity` (values `2`, `10`, `5`).
+### Exercise 1: Building & Inspecting a Sales Ledger (Warmup)
+Create a data frame representing sales transactions with three columns: `Product` (`"Laptop"`, `"Mouse"`, `"Keyboard"`), `Price` (`1200`, `25`, `75`), and `Quantity` (`2`, `10`, `5`).
 Write R code to:
-1. Create and print the data frame.
-2. Calculate the average Price using the `mean()` function on the `Price` column.
-3. Retrieve and print the dimensions of the data frame.
+1. Create and print the `ledger` data frame.
+2. Calculate the average `Price` using `mean(ledger$Price)`.
+3. Retrieve and print its dimensions with `dim(ledger)` and column names with `colnames(ledger)`.
 
 ```r
 # Write your code below and click Run Code
@@ -275,17 +290,18 @@ print(ledger)
 avg_price <- mean(ledger$Price)
 print(paste("Average Price: $", avg_price))
 
-print(dim(ledger)) # 3 rows, 3 columns
+print(dim(ledger))      # 3 rows, 3 columns
+print(colnames(ledger)) # "Product" "Price" "Quantity"
 ```
 </details>
 
 ---
 
-### Exercise 2: Filtering High-Value Sales
-Using the `ledger` data frame from Exercise 1:
-Write R code to:
-1. Re-create the `ledger` data frame.
-2. Filter and print only the rows where `Price * Quantity` (total value) is greater than `$200`.
+### Exercise 2: Indexing Cells & Adding a Calculated Column (Basic)
+Using the `ledger` table from Exercise 1:
+1. Extract the price of the 3rd product (`Keyboard`) using `[row, col]` indexing (`ledger[3, 2]`).
+2. Add a new column `Total` equal to `ledger$Price * ledger$Quantity`.
+3. Print the updated `ledger` and compute the grand total revenue (`sum(ledger$Total)`).
 
 ```r
 # Write your code below and click Run Code
@@ -301,9 +317,101 @@ ledger <- data.frame(
   Quantity = c(2, 10, 5)
 )
 
-# Calculate total value and filter
+print(ledger[3, 2]) # 75
+
+ledger$Total <- ledger$Price * ledger$Quantity
+print(ledger)
+print(paste("Grand Total Revenue: $", sum(ledger$Total))) # 3025
+```
+</details>
+
+---
+
+### Exercise 3: Filtering High-Value Sales (Applied)
+Using the `ledger` data frame:
+1. Re-create `ledger` (with `Product`, `Price`, `Quantity`).
+2. Filter and print only the rows where `Price * Quantity` (total value) is strictly greater than `$200` using `[condition, ]` (remember the trailing comma!).
+
+```r
+# Write your code below and click Run Code
+```
+
+<details>
+<summary>Click to view Answer</summary>
+
+```r
+ledger <- data.frame(
+  Product = c("Laptop", "Mouse", "Keyboard"),
+  Price = c(1200, 25, 75),
+  Quantity = c(2, 10, 5)
+)
+
+# Calculate total value and filter rows
 high_value_sales <- ledger[(ledger$Price * ledger$Quantity) > 200, ]
 print(high_value_sales)
-# Only Laptop (Value: 2400) and Keyboard (Value: 375) rows should print
+# Laptop (2400), Mouse (250), and Keyboard (375) are all > 200
+```
+</details>
+
+---
+
+### Exercise 4: Sorting Safely with `order()` & Adding Rows with `rbind()` (Intermediate)
+Suppose a fourth transaction arrives: `new_sale <- data.frame(Product = "Monitor", Price = 300, Quantity = 3)`.
+Write R code to:
+1. Combine `ledger` and `new_sale` into `full_ledger` using `rbind()`.
+2. Add a `Total` column (`full_ledger$Price * full_ledger$Quantity`).
+3. Sort `full_ledger` from **highest `Total` to lowest** using `order(full_ledger$Total, decreasing = TRUE)` inside `[indices, ]`, and print the sorted table.
+
+```r
+# Write your code below and click Run Code
+```
+
+<details>
+<summary>Click to view Answer</summary>
+
+```r
+ledger <- data.frame(
+  Product = c("Laptop", "Mouse", "Keyboard"),
+  Price = c(1200, 25, 75),
+  Quantity = c(2, 10, 5)
+)
+new_sale <- data.frame(Product = "Monitor", Price = 300, Quantity = 3)
+
+full_ledger <- rbind(ledger, new_sale)
+full_ledger$Total <- full_ledger$Price * full_ledger$Quantity
+
+sorted_ledger <- full_ledger[order(full_ledger$Total, decreasing = TRUE), ]
+print(sorted_ledger)
+```
+</details>
+
+---
+
+### Exercise 5: Exploring & Subsetting the `mpg` Tibble (Challenge)
+Load `ggplot2` (or `tidyverse`) to access the built-in `mpg` tibble of car fuel economy.
+Write R code to:
+1. Inspect `mpg` using `dim(mpg)` and `colnames(mpg)`.
+2. Subset `mpg` to keep only cars with highway mileage `hwy >= 35` AND city mileage `cty >= 28` using `[condition, ]`.
+3. Sort those fuel-efficient cars by `hwy` descending using `order(..., decreasing = TRUE)`.
+4. Print the `manufacturer`, `model`, `year`, `cty`, and `hwy` columns of the top 5 rows (`head(..., 5)`).
+
+```r
+# Write your code below and click Run Code
+```
+
+<details>
+<summary>Click to view Answer</summary>
+
+```r
+library(ggplot2)
+
+print(dim(mpg))
+print(colnames(mpg))
+
+efficient <- mpg[mpg$hwy >= 35 & mpg$cty >= 28, ]
+efficient_sorted <- efficient[order(efficient$hwy, decreasing = TRUE), ]
+
+cols <- c("manufacturer", "model", "year", "cty", "hwy")
+print(head(efficient_sorted[, cols], 5))
 ```
 </details>

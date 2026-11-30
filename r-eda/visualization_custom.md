@@ -101,7 +101,13 @@ ggplot(mpg, aes(x = displ, y = hwy)) +
 
 ## 5. Visualizing Categorical Data: Integrating `forcats`
 
-By default, R and `ggplot2` sort categorical axis levels alphabetically. This is often unhelpful and makes reading charts difficult. To arrange plots logically—such as sorting bar heights, ordering boxplots by numeric efficiency, or grouping small categories—you can use the `forcats` package directly inside your aesthetics:
+By default, R and `ggplot2` sort categorical axis levels alphabetically. This is often unhelpful and makes reading charts difficult. To arrange plots logically, such as sorting bar heights, ordering boxplots by numeric efficiency, or grouping small categories, you can use the `forcats` package directly inside your aesthetics:
+
+| Helper Function | What It Does | Best Used With |
+| :--- | :--- | :--- |
+| `fct_infreq(f)` | Orders factor levels by observation count (highest first) | `geom_bar()` |
+| `fct_reorder(f, x, .fun = median)` | Orders levels by a summary statistic of numeric column `x` | `geom_boxplot()`, `geom_col()` |
+| `fct_lump_n(f, n, other_level = ...)` | Keeps the top `n` most frequent levels and groups the rest | Long-tail categorical axes |
 
 ### 1. Reordering Bar Charts by Frequency: `fct_infreq()`
 To sort a categorical bar chart by its category volume rather than alphabetically:
@@ -200,7 +206,7 @@ When saving charts for stakeholders or publications, selecting the correct file 
 
 ## Hands-on Exercises
 
-### Exercise 1: Presentation-Ready Chart
+### Exercise 1: Presentation-Ready Chart with `labs()` & `theme_minimal()` (Warmup)
 **How do city and highway fuel efficiency compare in modern passenger vehicles, and how can we style this relationship for an executive presentation?**
 
 *Analytical Guidance*:
@@ -232,7 +238,7 @@ ggplot(mpg, aes(x = cty, y = hwy)) +
 
 ---
 
-### Exercise 2: Rotated Categorical Distribution
+### Exercise 2: Rotated Categorical Distribution with `theme()` (Basic)
 **How does highway fuel efficiency vary across different passenger vehicle classes, and how can we prevent vertical axis category labels from colliding?**
 
 *Analytical Guidance*:
@@ -262,7 +268,87 @@ ggplot(mpg, aes(x = class, y = hwy, fill = class)) +
 
 ---
 
-### Exercise 3: Sorting and Lumping Categorical Plots
+### Exercise 3: Calling Out an Outlier with `annotate()` (Applied)
+**How can we draw a viewer's attention directly to large-engine sports cars that still achieve surprisingly good highway fuel efficiency?**
+
+*Analytical Guidance*:
+In the `mpg` dataset, a cluster of large-displacement cars (`displ` around 5.7 to 7.0L, such as 2-seater Corvettes) still reach `24` to `26` MPG on the highway.
+1. Plot `displ` vs. `hwy` with jittered points (`position = "jitter", alpha = 0.5`) and `theme_minimal()`.
+2. Use `annotate(geom = "text", ...)` in bold red to place a label `"Efficient Large-Engine Outliers"` near `(x = 5.5, y = 34)`.
+3. Use `annotate(geom = "segment", ...)` with `arrow = arrow(length = unit(0.2, "cm"))` pointing from `(x = 5.7, y = 32)` toward `(x = 6.2, y = 26)`.
+
+```r
+# Write your code below and click Run Code
+```
+
+<details>
+<summary>Click to view Answer</summary>
+
+```r
+library(tidyverse)
+
+ggplot(mpg, aes(x = displ, y = hwy)) +
+  geom_point(position = "jitter", alpha = 0.5) +
+  annotate(
+    geom = "text",
+    x = 5.5, y = 34,
+    label = "Efficient Large-Engine Outliers",
+    color = "red",
+    fontface = "bold"
+  ) +
+  annotate(
+    geom = "segment",
+    x = 5.7, y = 32,
+    xend = 6.2, yend = 26,
+    arrow = arrow(length = unit(0.2, "cm")),
+    color = "red"
+  ) +
+  labs(
+    title = "Engine Displacement vs. Highway Mileage",
+    x = "Engine Displacement (L)",
+    y = "Highway Mileage (MPG)"
+  ) +
+  theme_minimal()
+```
+</details>
+
+---
+
+### Exercise 4: Ranking Categories by Median with `fct_reorder()` (Intermediate)
+**How do vehicle classes compare in city fuel efficiency when ranked from lowest median city MPG to highest?**
+
+*Analytical Guidance*:
+Instead of displaying vehicle classes alphabetically:
+1. Load `tidyverse` and `forcats`.
+2. Plot horizontal boxplots with `x = cty` and `y = fct_reorder(class, cty, .fun = median)`, filled with `"steelblue"`.
+3. Add a descriptive title, subtitle, and axis labels using `labs()`, and apply `theme_minimal()`.
+
+```r
+# Write your code below and click Run Code
+```
+
+<details>
+<summary>Click to view Answer</summary>
+
+```r
+library(tidyverse)
+library(forcats)
+
+ggplot(mpg, aes(x = cty, y = fct_reorder(class, cty, .fun = median))) +
+  geom_boxplot(fill = "steelblue") +
+  labs(
+    title = "City Mileage by Vehicle Class",
+    subtitle = "Ordered by median city MPG",
+    x = "City Mileage (MPG)",
+    y = "Vehicle Class"
+  ) +
+  theme_minimal()
+```
+</details>
+
+---
+
+### Exercise 5: Lumping & Frequency-Sorting Categorical Plots (Challenge)
 **Which vehicle manufacturers represent the largest volume of observations in our dataset, and how can we focus our analysis on these high-volume brands?**
 
 *Analytical Guidance*:

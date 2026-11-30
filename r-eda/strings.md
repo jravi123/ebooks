@@ -144,6 +144,18 @@ length(feedback)   # 1 (Because feedback is a vector containing one element)
 str_length(feedback) # 10 (Because "Great app!" contains 10 characters)
 ```
 
+### Console Display & String Concatenation Comparison
+
+| Function | Category | Default Separator | `NA` Handling | Typical Use Case |
+| :--- | :--- | :--- | :--- | :--- |
+| **`print(x)`** | Display | Shows quotes & `\n` escapes | Prints `NA` | Inspecting raw R string values |
+| **`cat(x)`** | Display | Interprets `\n` and `\t` without quotes | Prints `NA` | Rendering formatted multi-line text |
+| **`writeLines(x)`** | Display | Prints one line per vector element | Prints `NA` | Clean console output with trailing newline |
+| **`paste(...)`** | Join | `" "` (single space) | Converts `NA` to `"NA"` | Legacy base R joining |
+| **`paste0(...)`** | Join | `""` (empty string) | Converts `NA` to `"NA"` | Base R ID / label building |
+| **`str_c(...)`** | Join | `""` (empty string) | Propagates `NA` | Tidyverse safe concatenation |
+| **`str_flatten(v)`** | Collapse | `""` (or `collapse = ", "`) | Propagates unless `na.rm = TRUE` | Turning a character vector into one string |
+
 ---
 
 ## Part 3: Advanced String Wrangling with `stringr`
@@ -164,6 +176,8 @@ str_flatten(words, collapse = " ")
 In data analytics, `str_flatten()` is incredibly useful when summarizing records during grouping:
 
 ```r
+library(nycflights13)
+
 # List all unique airlines flying out of each airport
 distinct(flights, origin, carrier) |>
   group_by(origin) |>
@@ -250,6 +264,34 @@ df_position |>
     widths = c(code = 1, edition = 2, year = 4)
   )
 ```
+
+---
+
+### E. Case Normalization & Whitespace Cleaning
+Before comparing or counting words, standardize capitalization and trim extra whitespace using base R (`toupper()`, `tolower()`) or `stringr` helpers (`str_to_upper()`, `str_to_lower()`, `str_to_title()`, `str_trim()`, `str_squish()`):
+
+```r
+messy_names <- c("  alice_DEV ", "  BOB_qa   ")
+
+# Normalize case and remove leading/trailing whitespace
+toupper("alice_dev")             # "ALICE_DEV"
+str_to_lower(messy_names)        # Lowercase keeping spaces
+str_trim(messy_names)            # Strip outer whitespace
+str_squish("  too   many  spaces ") # Strip outer whitespace and collapse internal spaces
+str_to_title("new york city")    # "New York City"
+```
+
+### Core `stringr` Functions Reference
+
+| Function | Purpose | Example |
+| :--- | :--- | :--- |
+| **`str_length(x)`** | Character count of each string (prefer over `length()`) | `str_length(c("a", "cat"))` $\to$ `1, 3` |
+| **`str_sub(x, start, end)`** | Extract or replace substring slices (supports negatives) | `str_sub("abcdef", -3)` $\to$ `"def"` |
+| **`str_split(x, delim)`** | Split string into a list of tokens (`unlist()` flattens) | `str_split("a,b,c", ",") \|> unlist()` |
+| **`str_count(x, pattern)`** | Count pattern occurrences inside each string | `str_count("banana", "a")` $\to$ `3` |
+| **`str_locate(x, pattern)`** | Return start/end matrix of first match | `str_locate("Harry", "ry")` $\to$ `4, 5` |
+| **`str_starts()` / `str_ends()`** | Check prefix or suffix match (`TRUE`/`FALSE`) | `str_ends("report.csv", ".csv")` |
+| **`str_to_lower()` / `str_trim()`** | Normalize letter casing and strip whitespace | `str_trim(str_to_lower("  OK  "))` |
 
 ---
 
@@ -351,13 +393,16 @@ print(last_sentence)
 
 ---
 
-### G. Checking Prefixes: `str_starts()`
-To check if a chapter starts with a specific sequence of characters, use **`str_starts()`**:
+### G. Checking Prefixes & Suffixes: `str_starts()` and `str_ends()`
+To check whether strings begin or end with a specific character sequence, use **`str_starts()`** or **`str_ends()`**:
 
 ```r
 # Identify which chapters start with "THE POTIONS MASTER"
 str_starts(philosophers_stone, "THE POTIONS MASTER")
 # Returns a logical vector of length 17 (TRUE for Chapter 8)
+
+# Check which filenames end with ".csv"
+str_ends(c("data.csv", "notes.txt", "scores.csv"), "\\.csv")
 ```
 
 ---
@@ -388,15 +433,15 @@ hp_tibble |>
 
 ## Hands-on Exercises
 
-### Exercise 1: Format Warnings Programmatically
+### Exercise 1 (Warmup): Formatting Security Log Warnings
 **How can we standardize customer username strings and join them with security alerts to automatically build security log entries?**
 
 *Analytical Guidance*:
 Format and concatenate warning messages. Your analysis should:
 1. Store a target customer username: `username <- "alice_dev"`.
-2. Convert the username string to uppercase.
-3. Concatenate the uppercase username with the message string `" is not authorized to access database "` and the category integer `5` using **`paste0()`**.
-4. Print the final message, and verify that the final string contains exactly 45 characters using **`nchar()`**.
+2. Convert the username string to uppercase using `toupper()`.
+3. Concatenate the uppercase username with `" is not authorized to access database "` and `5` using **`paste0()`**.
+4. Print the final message, and verify that the final string contains exactly 45 characters using **`nchar()`** (or `str_length()`).
 
 ```r
 # Write your code below and click Run Code
@@ -426,15 +471,14 @@ print(nchar(warning_log)) # 45
 
 ---
 
-### Exercise 2: Splitting Irregular Server Codes
-**How can we split irregular, delimited server inventory strings in our database into structured columns for code type, edition, and year?**
+### Exercise 2 (Basic): Joining & Tokenizing Poetic Lines (`str_c` & `str_split`)
+**How can we combine multiple text lines into a formatted stanza, render line breaks cleanly, and tokenize the passage to count its total words?**
 
 *Analytical Guidance*:
-Parse a tibble of delimited codes. Your analysis should:
-1. Create a tibble with a column of delimited server string codes:
-   `df <- tibble(x = c("a10.1.2022", "b10.2.2011", "e15.1.2015"))`.
-2. Use **`separate_wider_delim()`** to split the column `x` into three separate columns: `"code"`, `"edition"`, and `"year"`, using the dot (`"."`) as your delimiter.
-3. Print the resulting tibble to verify that the string columns were split correctly.
+Practice concatenation, display formatting, and splitting:
+1. Store the first four lines of Shakespeare's *Sonnet 18* as character variables `line1` through `line4`.
+2. Join them into a single string `sonnet18` separated by `"\n"` using `str_c(..., sep = "\n")` and display the formatted stanza with `cat()`.
+3. Split `sonnet18` by spaces (`" "`) using `str_split()`, flatten the list with `unlist()`, and print the total word token count with `length()`.
 
 ```r
 # Write your code below and click Run Code
@@ -446,18 +490,128 @@ Parse a tibble of delimited codes. Your analysis should:
 ```r
 library(tidyverse)
 
-# Raw inventory codes
-df <- tibble(x = c("a10.1.2022", "b10.2.2011", "e15.1.2015"))
+line1 <- "Shall I compare thee to a summer's day?"
+line2 <- "Thou art more lovely and more temperate:"
+line3 <- "Rough winds do shake the darling buds of May,"
+line4 <- "And summer's lease hath all too short a date;"
 
-# Split into distinct fields using wider delimiter
-df_clean <- df |> 
+sonnet18 <- str_c(line1, line2, line3, line4, sep = "\n")
+cat(sonnet18, "\n")
+
+tokens <- str_split(sonnet18, " ") |> unlist()
+cat("Total tokens:", length(tokens), "\n")
+```
+</details>
+
+---
+
+### Exercise 3 (Applied): Splitting Irregular Server & SKU Codes (`separate_wider_*`)
+**How can we split both delimited inventory strings and fixed-width SKU codes into structured tibble columns?**
+
+*Analytical Guidance*:
+Parse two messy string tibbles cleanly:
+1. Create `df <- tibble(x = c("a10.1.2022", "b10.2.2011", "e15.1.2015"))` and split `x` on `"."` into `c("code", "edition", "year")` using **`separate_wider_delim()`**.
+2. Create `skus <- tibble(sku = c("US2024A", "EU2025B", "JP2026C"))` and split `sku` using **`separate_wider_position()`** with `widths = c(region = 2, year = 4, tier = 1)`.
+3. Print both cleaned tibbles.
+
+```r
+# Write your code below and click Run Code
+```
+
+<details>
+<summary>Click to view Answer</summary>
+
+```r
+library(tidyverse)
+
+# 1. Delimiter-based split
+df <- tibble(x = c("a10.1.2022", "b10.2.2011", "e15.1.2015"))
+df_clean <- df |>
   separate_wider_delim(
     x,
     delim = ".",
     names = c("code", "edition", "year")
   )
-
 print(df_clean)
-# Expected columns: code, edition, year
+
+# 2. Fixed-width split
+skus <- tibble(sku = c("US2024A", "EU2025B", "JP2026C"))
+skus_clean <- skus |>
+  separate_wider_position(
+    sku,
+    widths = c(region = 2, year = 4, tier = 1)
+  )
+print(skus_clean)
+```
+</details>
+
+---
+
+### Exercise 4 (Intermediate): Collapsing Airline Directories per Origin (`str_flatten`)
+**How can we generate a compact directory listing showing all unique airline carriers serving each NYC airport in alphabetical order?**
+
+*Analytical Guidance*:
+Summarize unique text categories into comma-separated strings using `nycflights13::flights`:
+1. Find distinct pairs of `(origin, carrier)` using `distinct()`.
+2. Sort rows alphabetically by `origin` and `carrier` with `arrange()`.
+3. Group by `origin` and collapse `carrier` into one string separated by `", "` using `str_flatten(carrier, collapse = ", ")`.
+
+```r
+# Write your code below and click Run Code
+```
+
+<details>
+<summary>Click to view Answer</summary>
+
+```r
+library(tidyverse)
+library(nycflights13)
+
+flights |>
+  distinct(origin, carrier) |>
+  arrange(origin, carrier) |>
+  group_by(origin) |>
+  summarize(carriers = str_flatten(carrier, collapse = ", "))
+```
+</details>
+
+---
+
+### Exercise 5 (Challenge): Literary Corpus Profiling on `stringr::sentences`
+**How can we convert a corpus of English sentences into a tidy tibble, normalize case, extract ending snippets, and identify the longest sentence and `"the"` mentions?**
+
+*Analytical Guidance*:
+Profile the first 100 Harvard sentences built into `stringr::sentences`:
+1. Build a tibble `corpus` with columns `id = 1:100` and `sentence = stringr::sentences[1:100]`.
+2. Add `char_len = str_length(sentence)`, `the_count = str_count(str_to_lower(sentence), "the")`, and `ending = str_sub(sentence, -10)`.
+3. Find the single longest sentence using `slice_max(char_len, n = 1)` and summarize total `"the"` occurrences across all 100 sentences.
+
+```r
+# Write your code below and click Run Code
+```
+
+<details>
+<summary>Click to view Answer</summary>
+
+```r
+library(tidyverse)
+
+corpus <- tibble(
+  id = 1:100,
+  sentence = stringr::sentences[1:100]
+) |>
+  mutate(
+    char_len = str_length(sentence),
+    the_count = str_count(str_to_lower(sentence), "the"),
+    ending = str_sub(sentence, -10)
+  )
+
+# Longest sentence in the first 100
+corpus |>
+  slice_max(char_len, n = 1)
+
+# Total mentions of "the"
+corpus |>
+  summarize(total_the = sum(the_count), avg_length = mean(char_len))
 ```
 </details>

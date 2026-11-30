@@ -76,8 +76,17 @@ Using this formula, we get the table of expected counts:
 | **Likes Comedy** | 45 | 55 |
 | **Likes Sci-Fi** | 45 | 55 |
 
-#### Step 3: Statistical Comparison
-If the difference between our observed and expected tables is large, the Chi-squared test returns a tiny p-value, indicating a statistically significant association between the two variables.
+#### Step 3: Statistical Comparison in R (`table()` & `chisq.test()`)
+If the difference between our observed and expected tables is large, the Chi-squared test returns a tiny p-value, indicating a statistically significant association between the two variables. In R, we cross-tabulate two categorical columns using **`table()`** and pass that contingency table directly into **`chisq.test()`**:
+
+```r
+# Cross-tabulate diamond cut vs. color and test independence
+diamond_table <- table(diamonds$cut, diamonds$color)
+print(diamond_table)
+
+chi_result <- chisq.test(diamond_table)
+print(chi_result)
+```
 
 ---
 
@@ -106,26 +115,11 @@ Relational Database Management Systems (DBMS) organize data into structured tabl
 1. **`DBI` (Database Interface)**: Provides a set of generic functions to connect to databases, send queries, and manage transactions.
 2. **A DBMS Driver Package**: Tailored to translate DBI commands into database-specific instructions (e.g., `RSQLite` for SQLite, `RPostgres` for PostgreSQL, or `RMariaDB` for MySQL).
 
-```
-        ┌───────────────────────────────────────────────────────────┐
-        │                        R Environment                      │
-        │                                                           │
-        │  [DBI Package] ──► Translates standard generic commands   │
-        └──────────────────────────────┬────────────────────────────┘
-                                       │
-                                       ▼
-        ┌───────────────────────────────────────────────────────────┐
-        │                    Database Drivers                       │
-        │                                                           │
-        │  • RSQLite Driver  ──► Sends commands to local SQLite db  │
-        │  • RPostgres Driver ──► Sends commands to Postgres server │
-        └──────────────────────────────┬────────────────────────────┘
-                                       │
-                                       ▼
-        ┌───────────────────────────────────────────────────────────┐
-        │                  Target Database Engines                  │
-        └───────────────────────────────────────────────────────────┘
-```
+| Architecture Layer | R / System Component | Responsibility |
+| :--- | :--- | :--- |
+| **1. R Interface** | **`DBI`** (`dbConnect`, `dbGetQuery`, `dbDisconnect`) | Provides one consistent R syntax regardless of database vendor |
+| **2. Driver Layer** | **`RSQLite`**, **`RPostgres`**, **`RMariaDB`** | Translates generic `DBI` calls into dialect-specific SQL commands |
+| **3. Database Engine** | **SQLite** (in-memory/file), **PostgreSQL**, **MySQL** | Stores tables, evaluates `WHERE`/`JOIN`/`GROUP BY`, and returns results |
 
 Let's establish a connection to an in-memory SQLite database and write tables to it:
 
@@ -182,7 +176,7 @@ q("SELECT * FROM mpg LIMIT 5")
 We use the `WHERE` clause to filter rows. Note that SQL uses a single equals sign (`=`) for equality checks, and handles missing values using `IS NULL` or `IS NOT NULL` (similar to R's `is.na()`):
 
 ```r
-# SQL Syntax: Filter for 4-cylinder cars with known departure delays
+# SQL Syntax: Filter for flights with known departure delays
 q("
   SELECT year, month, day, dep_delay 
   FROM flights 
@@ -293,11 +287,79 @@ q("
 ")
 ```
 
+### SQL-to-`dplyr` Quick Translation Reference
+
+| SQL Clause / Function | Equivalent `dplyr` / R Operation | Purpose |
+| :--- | :--- | :--- |
+| **`SELECT col1, col2`** | `select(col1, col2)` | Keep specific columns |
+| **`SELECT DISTINCT col`** | `distinct(col)` | Return unique combinations without duplicates |
+| **`WHERE cond`** | `filter(cond)` | Filter rows **before** grouping or summarizing |
+| **`IS NULL` / `IS NOT NULL`** | `is.na(col)` / `!is.na(col)` | Test for missing values (`=` with `NULL` never matches!) |
+| **`GROUP BY col`** | `group_by(col)` | Partition rows into groups for aggregation |
+| **`HAVING agg_cond`** | `summarize(...) \|> filter(...)` | Filter aggregated groups **after** `GROUP BY` |
+| **`ORDER BY col DESC`** | `arrange(desc(col))` | Sort output rows from highest to lowest |
+| **`LIMIT n`** | `head(n)` or `slice_head(n = n)` | Restrict output to the first `n` rows |
+| **`LEFT JOIN t2 ON ...`** | `left_join(t2, by = join_by(...))` | Combine columns from another table by shared keys |
+| **`COALESCE(col, 0)`** | `coalesce(col, 0)` | Substitute a default when a column value is `NULL`/`NA` |
+| **`CASE WHEN ... THEN ... END`** | `case_when(...)` | Compute conditional category labels inside queries |
+
+---
+
+## Part 4: Production Database Workflows
+
+When building analytical pipelines against real databases, you need three additional skills: incremental fetching, safe parameterized queries, and SQL string/conditional expressions.
+
+### 1. Incremental Fetching: `dbSendQuery()`, `dbFetch()`, and `dbClearResult()`
+Unlike `dbGetQuery()`, which loads an entire query result into RAM at once, **`dbSendQuery()`** opens a server-side cursor (`Result` object) so you can pull batches with **`dbFetch(res, n = ...)`** and release memory cleanly using **`dbClearResult(res)`**:
+
+```r
+# Open a query cursor and pull only 5 rows at a time
+res <- dbSendQuery(con, "SELECT origin, dest, dep_delay FROM flights WHERE dep_delay > 60")
+batch <- dbFetch(res, n = 5)
+print(batch)
+
+# Always release the result handle when finished
+dbClearResult(res)
+```
+
+### 2. Parameterized Queries (`?` Placeholders) vs. SQL Injection
+Never glue user input directly into SQL strings with `paste0(...)` (a security flaw called **SQL injection**). Instead, place `?` placeholders in your SQL string and pass values safely via `params = list(...)`:
+
+```r
+# Safe parameterized query: SQLite binds values strictly as literals
+q(
+  "SELECT manufacturer, model, cyl, hwy FROM mpg WHERE manufacturer = ? AND cyl = ?",
+  params = list("audi", 4)
+)
+```
+
+### 3. Conditional Labels (`CASE WHEN`) and Pattern Matching (`LIKE`)
+SQL supports multi-branch classification via `CASE WHEN ... THEN ... ELSE ... END` and wildcard string filters via `LIKE` (`%` matches zero or more characters):
+
+```r
+# Classify departed flights into delay tiers and match destinations starting with 'S'
+q("
+  SELECT dest,
+         dep_delay,
+         CASE
+           WHEN dep_delay <= 0 THEN 'On Time / Early'
+           WHEN dep_delay <= 30 THEN 'Minor Delay'
+           ELSE 'Severe Delay'
+         END AS delay_tier
+  FROM flights
+  WHERE dep_delay IS NOT NULL AND dest LIKE 'S%'
+  LIMIT 8
+")
+
+# Close the active database connection at the end of a session
+dbDisconnect(con)
+```
+
 ---
 
 ## Hands-on Exercises
 
-### Exercise 1: Diamond Quality T-Tests
+### Exercise 1 (Warmup): Diamond Quality T-Tests
 **Is there a statistically significant difference in retail pricing between Ideal cut and Premium cut diamonds, or are the observed differences simply due to random chance?**
 
 *Analytical Guidance*:
@@ -326,7 +388,7 @@ print(t_test_result)
 
 ---
 
-### Exercise 2: Association Checks with Chi-Squared
+### Exercise 2 (Basic): Association Checks with Chi-Squared
 **Is there a statistically significant association between a diamond's cut quality and its color grade, or are these two categories independent?**
 
 *Analytical Guidance*:
@@ -356,7 +418,7 @@ print(chi_result)
 
 ---
 
-### Exercise 3: Maximizing Mileage Across Manufacturers
+### Exercise 3 (Applied): Maximizing Mileage Across Manufacturers
 **What is the highest highway fuel efficiency achieved by any vehicle manufactured by each individual car brand represented in our database?**
 
 *Analytical Guidance*:
@@ -364,7 +426,7 @@ Query our relational SQLite database to calculate grouped maximums. Your analysi
 1. Connect to an in-memory SQLite database named `con` and load the `mpg` table.
 2. Write a SQL query selecting the `manufacturer` column and the maximum value of the `hwy` column.
 3. Group the query results by `manufacturer`.
-4. Run the query using your custom `q()` helper function.
+4. Run the query using your custom `q()` helper function and close the connection with `dbDisconnect(con)`.
 
 ```r
 # Write your code below and click Run Code
@@ -375,6 +437,7 @@ Query our relational SQLite database to calculate grouped maximums. Your analysi
 
 ```r
 library(DBI)
+library(ggplot2)
 
 con <- dbConnect(RSQLite::SQLite(), ":memory:")
 dbWriteTable(con, "mpg", mpg, overwrite = TRUE)
@@ -395,7 +458,7 @@ dbDisconnect(con)
 
 ---
 
-### Exercise 4: Identifying Volume Spikes with HAVING
+### Exercise 4 (Intermediate): Identifying Volume Spikes with HAVING
 **Which vehicle manufacturers produce 4 or more 'compact' car models within our database, and how can we filter these groups after they have been aggregated?**
 
 *Analytical Guidance*:
@@ -415,6 +478,7 @@ Write a query using SQL group filters. Your analysis should:
 
 ```r
 library(DBI)
+library(ggplot2)
 
 con <- dbConnect(RSQLite::SQLite(), ":memory:")
 dbWriteTable(con, "mpg", mpg, overwrite = TRUE)
@@ -437,7 +501,7 @@ dbDisconnect(con)
 
 ---
 
-### Exercise 5: Advanced Window Ranking Subqueries
+### Exercise 5 (Intermediate): Advanced Window Ranking Subqueries
 **How can we identify the single flight that experienced the longest departure delay for each calendar day, using SQL window partitioning ranks inside a subquery?**
 
 *Analytical Guidance*:
@@ -476,6 +540,51 @@ result <- q("
 ")
 print(result)
 
+dbDisconnect(con)
+```
+</details>
+
+---
+
+### Exercise 6 (Challenge): Parameterized Multi-Table SQL Join at JFK
+**Which aircraft manufacturers operate the highest number of departing flights out of JFK airport, using a safe parameterized SQL `INNER JOIN` query?**
+
+*Analytical Guidance*:
+Combine SQL joins with parameterized queries. Your analysis should:
+1. Connect to an in-memory SQLite database and write both `flights` and `planes` from `nycflights13`.
+2. Write a SQL query that joins `flights` and `planes` on `tailnum`, filters `flights.origin = ?`, groups by `planes.manufacturer`, counts flights as `flight_count`, orders by `flight_count DESC`, and limits to the top 5 results.
+3. Pass `params = list("JFK")` to `dbGetQuery()`, print the top 5 manufacturers, and disconnect cleanly with `dbDisconnect(con)`.
+
+```r
+# Write your code below and click Run Code
+```
+
+<details>
+<summary>Click to view Answer</summary>
+
+```r
+library(DBI)
+library(nycflights13)
+
+con <- dbConnect(RSQLite::SQLite(), ":memory:")
+dbWriteTable(con, "flights", flights, overwrite = TRUE)
+dbWriteTable(con, "planes", planes, overwrite = TRUE)
+
+jfk_top_mfg <- dbGetQuery(
+  con,
+  "
+  SELECT planes.manufacturer, COUNT(*) AS flight_count
+  FROM flights
+  INNER JOIN planes ON flights.tailnum = planes.tailnum
+  WHERE flights.origin = ?
+  GROUP BY planes.manufacturer
+  ORDER BY flight_count DESC
+  LIMIT 5
+  ",
+  params = list("JFK")
+)
+
+print(jfk_top_mfg)
 dbDisconnect(con)
 ```
 </details>

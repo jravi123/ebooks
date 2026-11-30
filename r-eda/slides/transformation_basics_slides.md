@@ -156,7 +156,7 @@ When columns are imported with incorrect types (such as numbers read as characte
 # Successful coercions
 as.numeric("123.45")   # Output: 123.45 (double numeric)
 as.logical("T")        # Output: TRUE (logical)
-as.character(48103)      # Output: "101" (character)
+as.character(48103)      # Output: "48103" (character)
 
 # Failing coercions (Returns NA with a warning)
 as.numeric("abc")      # Output: NA (Warning: NAs introduced by coercion)

@@ -9,6 +9,13 @@ As you transition from basic script writing to designing robust data science pip
 
 Let's master the three pillars of advanced R programming: **Super-Assignment**, the **Ellipsis**, and **Tidy Evaluation**.
 
+| Construct | Syntax | What Problem It Solves | Caution / Best Practice |
+| :--- | :--- | :--- | :--- |
+| **Local Assignment** | `x <- val` | Creates temporary variables scoped to a function | Preferred default; keeps functions pure |
+| **Super-Assignment** | `x <<- val` | Modifies a variable in a parent/global environment | Restrict to counters, logs, or caching due to side effects |
+| **Ellipsis** | `...` | Forwards arbitrary optional arguments to inner calls | Verify inner calls support the passed named arguments |
+| **Embracing** | `{{ var }}` | Passes unquoted column names safely into `dplyr`/`ggplot2` | Always wrap unquoted data-masked arguments with `{{ }}` |
+
 ---
 
 ## Part 1: Scope Modification & Super-Assignment `<<-`
@@ -59,7 +66,7 @@ print(custom_mean(dataset, na.rm = TRUE)) # Output: 20
 
 Tidyverse packages like `dplyr` and `ggplot2` use **Data Masking** to refer to columns directly without quotation marks (e.g. `filter(mpg, class == "suv")` instead of `"class"`). 
 
-However, trying to pass an unquoted variable name into a custom wrapper function causes **indirection**—R searches the global scope for a variable with that name and crashes:
+However, trying to pass an unquoted variable name into a custom wrapper function causes **indirection**: R searches the global scope for a variable with that name and crashes:
 
 ```r
 library(tidyverse)
@@ -91,11 +98,25 @@ result <- grouped_mean_success(mpg, model, hwy)
 print(head(result))
 ```
 
+### Combining Embracing (`{{ }}`) and the Ellipsis (`...`)
+You can combine tidy evaluation (`{{ }}`) with `...` to build reusable chart templates whose geoms still accept arbitrary styling arguments (like `fill`, `alpha`, or `outlier.color`):
+
+```r
+# Reusable violin plot helper supporting optional geom aesthetics via ...
+plot_distribution <- function(df, cat_col, num_col, ...) {
+  ggplot(df, aes(x = {{ cat_col }}, y = {{ num_col }})) +
+    geom_violin(...) +
+    theme_minimal()
+}
+
+plot_distribution(mpg, drv, hwy, fill = "steelblue", alpha = 0.6)
+```
+
 ---
 
 ## Hands-on Exercises
 
-### Exercise 1: Programmatic Call Tracking Counters
+### Exercise 1 (Warmup): Programmatic Call Tracking Counters (`<<-`)
 **How can we build an internal tracking mechanism that increments a global state variable every time a specific data loading function is invoked?**
 
 *Analytical Guidance*:
@@ -132,7 +153,40 @@ load_data_source()
 
 ---
 
-### Exercise 2: Custom Tidyverse Graphing Wrappers
+### Exercise 2 (Basic): Flexible Statistical Wrapper with Ellipsis (`...`)
+**How can we build a centering wrapper function that forwards optional flags like `na.rm` and `trim` down to R's `mean()` without hardcoding every parameter?**
+
+*Analytical Guidance*:
+Forward optional settings via `...`:
+1. Write a function `robust_center(x, ...)` that calculates `mean(x, ...)`.
+2. Test `robust_center()` on `vals <- c(10, 12, 14, 15, 500, NA)` passing `na.rm = TRUE`, and again passing both `na.rm = TRUE` and `trim = 0.2`.
+3. Compare the regular mean vs. the trimmed mean.
+
+```r
+# Write your code below and click Run Code
+```
+
+<details>
+<summary>Click to view Answer</summary>
+
+```r
+robust_center <- function(x, ...) {
+  mean(x, ...)
+}
+
+vals <- c(10, 12, 14, 15, 500, NA)
+
+standard_avg <- robust_center(vals, na.rm = TRUE)
+trimmed_avg  <- robust_center(vals, na.rm = TRUE, trim = 0.2)
+
+cat("Standard Mean (with outlier):", standard_avg, "\n")
+cat("20% Trimmed Mean:            ", trimmed_avg, "\n")
+```
+</details>
+
+---
+
+### Exercise 3 (Applied): Custom Tidyverse Scatter Plot Wrapper (`{{ }}`)
 **How can we construct a reusable scatter plot template function that takes unquoted column coordinates and automatically renders a formatted chart?**
 
 *Analytical Guidance*:
@@ -161,5 +215,73 @@ create_scatter <- function(df, x_col, y_col) {
 
 # Execute plot wrapper
 create_scatter(mpg, displ, cty)
+```
+</details>
+
+---
+
+### Exercise 4 (Intermediate): Reusable Grouped Summary Function (`{{ }}`)
+**How can we write a single `dplyr` summary helper that profiles counts, means, and IQRs across any grouping column and numeric metric on any dataframe?**
+
+*Analytical Guidance*:
+Design a general grouped summary function using embracing:
+1. Write `group_profile(df, group_col, num_col)` that groups by `{{ group_col }}`, summarizes `count = n()`, `mean_val = mean({{ num_col }}, na.rm = TRUE)`, and `iqr_val = IQR({{ num_col }}, na.rm = TRUE)`, and arranges descending by `mean_val`.
+2. Run `group_profile(mpg, class, hwy)` and `group_profile(diamonds, cut, price)`.
+
+```r
+# Write your code below and click Run Code
+```
+
+<details>
+<summary>Click to view Answer</summary>
+
+```r
+library(tidyverse)
+
+group_profile <- function(df, group_col, num_col) {
+  df |>
+    group_by({{ group_col }}) |>
+    summarize(
+      count = n(),
+      mean_val = mean({{ num_col }}, na.rm = TRUE),
+      iqr_val = IQR({{ num_col }}, na.rm = TRUE),
+      .groups = "drop"
+    ) |>
+    arrange(desc(mean_val))
+}
+
+group_profile(mpg, class, hwy)
+group_profile(diamonds, cut, price)
+```
+</details>
+
+---
+
+### Exercise 5 (Challenge): Combining Embracing (`{{ }}`) and Ellipsis (`...`) in a Plot Builder
+**How can we combine tidy column embracing and ellipsis argument forwarding to create a customizable boxplot function?**
+
+*Analytical Guidance*:
+Combine `{{ }}` and `...` in a single custom visualization helper:
+1. Write `styled_boxplot(df, x_col, y_col, ...)` that maps `x = {{ x_col }}`, `y = {{ y_col }}` inside `ggplot()` and forwards `...` to `geom_boxplot(...)`.
+2. Call `styled_boxplot(mpg, drv, hwy, fill = "lightblue", alpha = 0.8)` to verify both unquoted column mapping and optional styling arguments work together.
+
+```r
+# Write your code below and click Run Code
+```
+
+<details>
+<summary>Click to view Answer</summary>
+
+```r
+library(tidyverse)
+
+styled_boxplot <- function(df, x_col, y_col, ...) {
+  ggplot(df, aes(x = {{ x_col }}, y = {{ y_col }})) +
+    geom_boxplot(...) +
+    theme_minimal() +
+    labs(title = "Customizable Distribution Comparison")
+}
+
+styled_boxplot(mpg, drv, hwy, fill = "lightblue", alpha = 0.8)
 ```
 </details>

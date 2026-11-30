@@ -61,8 +61,8 @@ mpg |> rename(highway_mpg = hwy)
 
 Ranking functions assign integers representing ordering positions to values in a vector. R provides different ranking options to handle duplicate values (ties):
 
-* **`min_rank()`**: Standard competitive ranking (e.g., 1st, 1st, 3rd—skips a rank for ties). This is the default competitive rank.
-* **`dense_rank()`**: Dense ranking (e.g., 1st, 1st, 2nd—no gaps in rank numbers).
+* **`min_rank()`**: Standard competitive ranking (e.g., 1st, 1st, 3rd, skipping a rank for ties). This is the default competitive rank.
+* **`dense_rank()`**: Dense ranking (e.g., 1st, 1st, 2nd, leaving no gaps in rank numbers).
 * **`row_number()`**: Assigns a sequential row index (ties are ordered arbitrarily based on their physical row sequence).
 
 ```r
@@ -113,6 +113,17 @@ Cumulative functions compute running statistics along a sequence:
 sales <- c(100, 150, 200)
 print(cumsum(sales)) # Output: 100 250 450
 ```
+
+### Window Functions vs. Aggregate Functions Reference
+
+| Function | Category | Rows Returned | Behavior on `c(90, 90, 80)` or `c(10, 20, 30)` | Primary Use Case |
+| :--- | :--- | :--- | :--- | :--- |
+| `mean()`, `sum()` | Aggregate | 1 per group | Collapses vector to a single scalar summary | Group-level KPIs inside `summarize()` |
+| `min_rank(desc(x))` | Window (Rank) | $N \to N$ | `1, 1, 3` (skips rank after ties) | Top-$k$ leaderboards preserving ties |
+| `dense_rank(desc(x))` | Window (Rank) | $N \to N$ | `1, 1, 2` (no gaps after ties) | Contiguous tier or medal assignments |
+| `row_number(desc(x))` | Window (Rank) | $N \to N$ | `1, 2, 3` (unique rank per row) | Strict top-$k$ tie breaking |
+| `lag(x)` / `lead(x)` | Window (Offset) | $N \to N$ | `NA, 10, 20` / `20, 30, NA` | Day-over-day changes and diffs |
+| `cumsum(x)` / `cummean(x)` | Window (Cumulative) | $N \to N$ | `10, 30, 60` / `10, 15, 20` | Running totals and expanding averages |
 
 ---
 
@@ -197,6 +208,23 @@ print(clean_vector) # Output: 10 11 12 13 14 15
 mean(na.omit(x_table$col2)) # Equivalent to mean(x_table$col2, na.rm = TRUE)
 ```
 
+### Checking Cancellation Rates with `is.na()`
+
+Notice the difference between dropping rows with `na.omit()` and flagging missingness with `is.na()`. In `nycflights13::flights`, cancelled flights have `NA` in `dep_time`. Instead of deleting those rows, `is.na(dep_time)` lets us measure cancellation rates across the day:
+
+```r
+library(nycflights13)
+
+# Proportion of flights cancelled by scheduled departure hour
+flights |>
+  mutate(cancelled = is.na(dep_time)) |>
+  group_by(hour) |>
+  summarize(
+    cancel_rate = mean(cancelled),
+    flights_n = n()
+  )
+```
+
 ---
 
 ## 9. Custom Functions: Writing Your Own Data Wranglers
@@ -237,9 +265,17 @@ z_score(test_vector)
 The correlation coefficient ($r_{xy}$) can be expressed as the average product of $Z$-scores:
 $$r_{xy} = \frac{1}{n - 1} \sum_{i=1}^n \left(\frac{x_i - \bar{x}}{s_x}\right) \left(\frac{y_i - \bar{y}}{s_y}\right)$$
 
-By utilizing our custom `z_score()` function, we can calculate this manually on Ann Arbor temperature data (`aatemp`) and verify against R's built-in `cor()` function:
+Let's load daily weather observations for Ann Arbor, MI (`aatemp`) using `lubridate`, then utilize our custom `z_score()` function to calculate correlation manually on `aatemp` and verify against R's built-in `cor()` function:
 
 ```r
+library(tidyverse)
+library(lubridate)
+
+aatemp <- read_csv(
+  "https://raw.githubusercontent.com/jravi123/datasets/refs/heads/main/datasets/aatemp.csv",
+  show_col_types = FALSE
+)
+
 # Calculate manual correlation using our custom function inside mutate
 aatemp |>
   mutate(
@@ -247,7 +283,7 @@ aatemp |>
     zy = z_score(TMIN),
     zz = zx * zy
   ) |>
-  summarize(r_manual = sum(zz) / (n() - 1))
+  summarize(r_manual = sum(zz, na.rm = TRUE) / (n() - 1))
 
 # Verify using built-in cor()
 aatemp |>
@@ -297,6 +333,16 @@ skewness <- function(x) {
 # Summarize multiple columns using skewness inside across
 aatemp |>
   summarize(across(c(TMAX, TMIN), skewness))
+
+# Apply skewness across all numeric columns in mpg
+mpg |>
+  summarize(across(where(is.numeric), skewness))
+
+# Apply an inline anonymous function inside across()
+mpg |>
+  mutate(across(c(cty, hwy), \(x) x * 2, .names = "{.col}_doubled")) |>
+  select(cty, cty_doubled, hwy, hwy_doubled) |>
+  head(3)
 ```
 
 ---
@@ -351,6 +397,11 @@ no_missing <- function(column_vector) {
 aatemp |>
   select(where(no_missing)) |>
   colnames()
+
+# Also test on R's built-in airquality dataset
+airquality |>
+  select(where(no_missing)) |>
+  colnames()
 ```
 
 ---
@@ -383,7 +434,7 @@ aatemp |>
 
 ## Hands-on Exercises
 
-### Exercise 1: Finding the Most Fuel-Intense Fleet Tiers
+### Exercise 1 (Warmup): Finding the Most Fuel-Intense Fleet Tiers
 **Which vehicle manufacturer lineup has the lowest recorded city fuel mileage, and how do we isolate these models to evaluate their specific efficiency metrics?**
 
 *Analytical Guidance*:
@@ -411,7 +462,47 @@ mpg |>
 
 ---
 
-### Exercise 2: Segmenting Top-Performers by Brand
+### Exercise 2 (Basic): Parsing Dirty Retail Ledger Strings, Lag Changes & Tiering
+**How can we parse messy currency text into clean numbers, track day-over-day revenue changes and running totals, and bin daily performance into readable tiers?**
+
+*Analytical Guidance*:
+Using the `daily_logs` tibble below:
+1. Convert `raw_revenue` to a numeric column named `revenue` using `parse_number()`.
+2. Add `daily_change` (`revenue - lag(revenue)`) and `running_total` (`cumsum(revenue)`).
+3. Categorize `revenue` into `"Low"`, `"Medium"`, and `"High"` tiers using `cut()` with breaks `c(0, 1200, 1700, Inf)`.
+
+```r
+# Write your code below and click Run Code
+```
+
+<details>
+<summary>Click to view Answer</summary>
+
+```r
+library(tidyverse)
+
+daily_logs <- tibble(
+  day = 1:5,
+  raw_revenue = c("$1,200", "USD 950", "$1,450", "$1,800", "USD 2,100")
+)
+
+daily_logs |>
+  mutate(
+    revenue = parse_number(raw_revenue),
+    daily_change = revenue - lag(revenue),
+    running_total = cumsum(revenue),
+    tier = cut(
+      revenue,
+      breaks = c(0, 1200, 1700, Inf),
+      labels = c("Low", "Medium", "High")
+    )
+  )
+```
+</details>
+
+---
+
+### Exercise 3 (Applied): Segmenting Top-Performers by Brand
 **Which specific vehicle model represents the pinnacle of highway fuel efficiency for each automotive manufacturer in our dataset, and how do these brand leaders compare?**
 
 *Analytical Guidance*:
@@ -443,14 +534,14 @@ mpg |>
 
 ---
 
-### Exercise 3: Custom Scaling Operations
+### Exercise 4 (Intermediate): Custom IQR Scaling Across Monthly Cohorts
 **How do daily temperature distributions behave when centered around their median and normalized by their interquartile range (IQR), and how can we write a custom function to calculate this?**
 
 *Analytical Guidance*:
-Create a custom normalization function to standardize daily temperatures in the `aatemp` dataset. Your analysis should:
+Create a custom normalization function to standardize daily temperatures in R's built-in `airquality` dataset. Your analysis should:
 1. Write a custom function named `scale_IQR` that takes a numeric vector, subtracts its median, and divides by its Interquartile Range (`IQR()`). Ensure the function is robust to missing values.
-2. Apply this custom function inside a mutation on `aatemp` to calculate a new column named `TMAX_scale_IQR` from maximum temperatures.
-3. Render a violin plot of this new standardized metric grouped by calendar year to visualize distribution stability over time.
+2. Apply this custom function inside a mutation on `airquality` to calculate a new column named `Temp_scale_IQR` from `Temp`.
+3. Render a violin plot of this new standardized metric grouped by `factor(Month)` to visualize distribution stability across summer months.
 
 ```r
 # Write your code below and click Run Code
@@ -468,32 +559,30 @@ scale_IQR <- function(x) {
 }
 
 # 2. Mutate and plot pipeline
-aatemp |>
-  mutate(TMAX_scale_IQR = scale_IQR(TMAX)) |>
-  ggplot(aes(x = factor(year(DATE)), y = TMAX_scale_IQR)) +
-  geom_violin() +
-  labs(x = "Year", y = "IQR-Scaled Max Temperature", title = "Standardized Temperature Over Time")
+airquality |>
+  mutate(Temp_scale_IQR = scale_IQR(Temp)) |>
+  ggplot(aes(x = factor(Month), y = Temp_scale_IQR, fill = factor(Month))) +
+  geom_violin(show.legend = FALSE) +
+  labs(
+    x = "Month (May - September)",
+    y = "IQR-Scaled Temperature",
+    title = "Standardized Daily Temperatures Across Summer Months"
+  ) +
+  theme_minimal()
 ```
 </details>
 
 ---
 
-### Exercise 4: Custom Higher-Order Centering
-**How can we write a flexible, higher-order mathematical centering function that lets us center a vector of numeric values using either its mean or median dynamically based on a user-provided functional argument?**
+### Exercise 5 (Challenge): Higher-Order Centering & Multi-Column Application
+**How can we write a flexible, higher-order mathematical centering function that lets us center vectors using either their mean or median dynamically, and apply it across multiple dataframe columns with `across()`?**
 
 *Analytical Guidance*:
 Write a flexible custom higher-order function that takes another function as an argument. Your analysis should:
 1. Write a function named `center` that accepts a numeric vector `x` and a functional argument `f` (which defaults to `mean`).
-2. Inside the function body, calculate and return:
-   $$x - f(x)$$
-3. Test your centering function on the provided vector `myvec`:
-   * Center using the default argument (mean).
-   * Center explicitly passing `mean`.
-   * Center explicitly passing the `median` function.
-
-```r
-myvec <- c(203404, 292, 1010, 3, -10930, 39)
-```
+2. Inside the function body, calculate and return $x - f(x)$.
+3. Test your centering function on `myvec <- c(203404, 292, 1010, 3, -10930, 39)` using default `mean`, explicit `mean`, and `median`.
+4. Apply `center` with `f = median` across both `cty` and `hwy` in `mpg` using `across()` with `.names = "{.col}_med_centered"`, and print the first 6 rows of `cty`, `cty_med_centered`, `hwy`, and `hwy_med_centered`.
 
 ```r
 # Write your code below and click Run Code
@@ -503,6 +592,8 @@ myvec <- c(203404, 292, 1010, 3, -10930, 39)
 <summary>Click to view Answer</summary>
 
 ```r
+library(tidyverse)
+
 myvec <- c(203404, 292, 1010, 3, -10930, 39)
 
 # 1. Custom higher-order function
@@ -510,9 +601,15 @@ center <- function(x, f = mean) {
   x - f(x)
 }
 
-# 2. Testing evaluations
-center(myvec)            # Mean-centered (default)
+# 2. Testing evaluations on a vector
+center(myvec)             # Mean-centered (default)
 center(myvec, f = mean)   # Mean-centered (explicit)
 center(myvec, f = median) # Median-centered
+
+# 3. Applying across multiple columns in mpg
+mpg |>
+  mutate(across(c(cty, hwy), \(col) center(col, f = median), .names = "{.col}_med_centered")) |>
+  select(cty, cty_med_centered, hwy, hwy_med_centered) |>
+  head(6)
 ```
 </details>

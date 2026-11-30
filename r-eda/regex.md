@@ -45,7 +45,7 @@ To eliminate double-escapes, R 4.0+ introduced **Raw String Literals** using the
 clean_pattern <- r"(\d)"
 
 # writing the complex nested quote expression clearly
-simple <- r"(double_quote <- "\"" # or '"' single_quote <- '\'')")
+simple <- r"(double_quote <- "\"" # or '"' single_quote <- '\'')"
 cat(simple)
 ```
 
@@ -114,6 +114,28 @@ sub("cat", "CAT", raw_text)  # "CAT_orange_cat_dog"
 # Replaces all occurrences of "cat"
 gsub("cat", "CAT", raw_text) # "CAT_orange_CAT_dog"
 ```
+
+### Alternation (`|`)
+Use the pipe symbol **`|`** inside a pattern to match **either** one sub-pattern or another (wrap alternatives in parentheses `(...)` when part of a larger pattern):
+
+```r
+# Match either "grey" or "gray"
+str_view(c("grey", "gray", "green"), "gr(e|a)y")
+
+# Replace either dollar signs OR commas in formatted prices
+gsub(r"(\$|,)", "", c("$1,200", "$45.50"))
+```
+
+### Base R vs. `stringr` Regex Quick Reference
+
+| Task | Base R Function | `stringr` Equivalent | Return Type |
+| :--- | :--- | :--- | :--- |
+| **Test if pattern matches** | `grepl(pattern, x)` | `str_detect(x, pattern)` | Logical vector (`TRUE`/`FALSE`) |
+| **Filter matching strings** | `grep(pattern, x, value = TRUE)` | `str_subset(x, pattern)` | Character vector of matches |
+| **Extract first match** | *(requires `regexpr` + `regmatches`)* | `str_extract(x, pattern)` | Character vector (`NA` if none) |
+| **Extract capture groups** | *(requires `regexec` + `regmatches`)* | `str_match(x, pattern)` | Character matrix (full match + groups) |
+| **Replace first / all** | `sub()` / `gsub()` | `str_replace()` / `str_replace_all()` | Modified character vector |
+| **Remove matches** | `gsub(pattern, "", x)` | `str_remove()` / `str_remove_all()` | Character vector |
 
 ---
 
@@ -185,8 +207,8 @@ By default, character classes match exactly one character. **Quantifiers** allow
 | **`{x,}`** | At least `x` times | `r"(\d{3,})"` | 3 or more digits |
 
 ```r
-# Extract all words that are between 10 and 22 characters long from Chapter 1
-str_extract_all(ch1, r"(\w{10,22}\b)") |> unlist()
+# Extract all words that are between 9 and 15 characters long from Harvard sentences
+str_extract_all(stringr::sentences[1:20], r"(\b\w{9,15}\b)") |> unlist()
 ```
 
 ---
@@ -280,16 +302,33 @@ status  <- matches[1, 3] # "Login Successful" (Group 2)
 
 ---
 
+### Detecting, Subsetting, and Replacing in `stringr`
+Beyond inspection (`str_view`) and extraction (`str_extract`, `str_match`), `stringr` provides clean tools for filtering and rewriting text:
+* **`str_subset(x, pattern)`**: Returns only elements of `x` that match `pattern`.
+* **`str_replace()` / `str_replace_all()`**: Replaces the first or all matches (supports backreferences `\1`, `\2` in the replacement!).
+* **`str_remove()` / `str_remove_all()`**: Removes matched patterns directly.
+
+```r
+# 1. Keep only fruits ending in "berry"
+str_subset(stringr::fruit, "berry$") |> head(6)
+
+# 2. Remove non-digits and swap "Last, First" into "First Last"
+str_remove_all(c("ID-104", "ID-209"), "ID-")
+str_replace(c("Smith, Alice", "Lee, Jordan"), r"((\w+), (\w+))", r"(\2 \1)")
+```
+
+---
+
 ## Hands-on Exercises
 
-### Exercise 1: Isolating Phone Directory Elements
-**How can we identify, extract, and clean irregular telephone numbers from user-submitted text records?**
+### Exercise 1 (Warmup): Filtering Valid Transaction Prefixes (`grepl` & `^`)
+**How can we filter a vector of raw transaction IDs to keep only entries that begin with the valid `"TX_"` prefix?**
 
 *Analytical Guidance*:
 Filter and clean dirty string lists. Your analysis should:
-1. Store a target customer list vector:
+1. Store a target transaction list vector:
    `customers <- c("TX_1001", "ERROR_992", "TX_1002", "MISSING_88")`.
-2. Use **`grepl()`** to find element vectors that **start with** `"TX_"`.
+2. Use **`grepl()`** with the start-of-string anchor `^` to find elements that **start with** `"TX_"`.
 3. Filter the original vector using your logical mask to output only these valid transactions.
 
 ```r
@@ -319,13 +358,13 @@ print(valid_ids)
 
 ---
 
-### Exercise 2: Sanitizing Ledger Price Formats
+### Exercise 2 (Basic): Sanitizing Ledger Price Formats (`gsub` & `|`)
 **How can we strip away currency symbols and thousands separators from scraped ledger columns to safely convert them to numeric prices?**
 
 *Analytical Guidance*:
 Sanitize dirty currency vectors. Your analysis should:
 1. Store a target price vector: `prices <- c("$1,200", "$25", "$450.50")`.
-2. Use **`gsub()`** with an OR regex pattern to find dollar signs `$` **OR** commas `,` and replace them with an empty string `""`. Note that `$` is a special character meaning "end of string", so you must escape it as `"\\$"` or use a raw string literal `r"(\$)"`.
+2. Use **`gsub()`** with an OR (`|`) regex pattern to find dollar signs `$` **OR** commas `,` and replace them with an empty string `""`. Note that `$` is a special character meaning "end of string", so you must escape it as `"\\$"` or use a raw string literal `r"(\$|,)"`.
 3. Convert the resulting strings to numeric values using **`as.numeric()`** and print the output.
 
 ```r
@@ -350,5 +389,107 @@ print(clean_strings)
 numeric_prices <- as.numeric(clean_strings)
 print(numeric_prices)
 # 1200.00   25.00  450.50
+```
+</details>
+
+---
+
+### Exercise 3 (Applied): Anchors, Negation & Word Lengths on `stringr::words`
+**How can we combine start/end anchors, negated character classes, and length quantifiers to search an English word list?**
+
+*Analytical Guidance*:
+Filter `stringr::words` using **`str_subset()`** and raw string literals `r"(...)"`:
+1. Find all words in `stringr::words` that **start with a vowel** (`[aeiou]`), **end with a consonant** (`[^aeiou]`), and have **exact length 7** characters.
+2. Print the matching words and count how many exist with `length()`.
+
+```r
+# Write your code below and click Run Code
+```
+
+<details>
+<summary>Click to view Answer</summary>
+
+```r
+library(tidyverse)
+
+# Match start vowel + 5 lowercase letters + end consonant (total 7 letters)
+matched_words <- str_subset(stringr::words, r"(^[aeiou][a-z]{5}[^aeiou]$)")
+print(matched_words)
+cat("Matching count:", length(matched_words), "\n")
+```
+</details>
+
+---
+
+### Exercise 4 (Intermediate): Standardizing Messy Telephone Directory Entries
+**How can we filter valid 10-digit telephone entries from messy form submissions, capture their area code, exchange, and line digits, and format every valid entry as `(XXX) XXX-XXXX`?**
+
+*Analytical Guidance*:
+Normalize raw contact records:
+1. Given `phones <- c("123-456-7890", "(248) 555-0199", "Call 734.998.1234", "invalid_entry")`, filter valid entries using `str_subset()` and a pattern containing `(\d{3})\D*(\d{3})\D*(\d{4})`.
+2. Apply `str_match()` to extract the 3 digit capture groups into a matrix.
+3. Combine the captured groups using `str_c("(", ..., ") ", ..., "-", ...)` and print the standardized phone numbers.
+
+```r
+# Write your code below and click Run Code
+```
+
+<details>
+<summary>Click to view Answer</summary>
+
+```r
+library(tidyverse)
+
+phones <- c("123-456-7890", "(248) 555-0199", "Call 734.998.1234", "invalid_entry")
+phone_pattern <- r"((\d{3})\D*(\d{3})\D*(\d{4}))"
+
+valid_phones <- str_subset(phones, phone_pattern)
+parts <- str_match(valid_phones, phone_pattern)
+
+clean_phones <- str_c("(", parts[, 2], ") ", parts[, 3], "-", parts[, 4])
+print(clean_phones)
+```
+</details>
+
+---
+
+### Exercise 5 (Challenge): Repeated Letter Pairs & Structured Log Parsing
+**How can we use backreferences (`\1`) to detect repeated letter pairs in strings and use capture groups with `str_match()` to convert unstructured server logs into a tidy tibble?**
+
+*Analytical Guidance*:
+Combine backreferences and capture-group parsing:
+1. Use `str_subset(stringr::fruit, r"((..)\1)")` to find all fruits containing an immediately repeated two-letter pair (such as `"anan"` in `"banana"`).
+2. Given `logs <- c("WARN [2026-04-10] user=482: Disk 92% full", "INFO [2026-04-11] user=109: Backup complete")`, use `str_match()` with 4 capture groups (`level`, `date`, `user_id`, `message`) and store columns 2 through 5 into a clean `tibble`.
+
+```r
+# Write your code below and click Run Code
+```
+
+<details>
+<summary>Click to view Answer</summary>
+
+```r
+library(tidyverse)
+
+# 1. Fruits with repeated two-letter pairs
+repeated_pair_fruits <- str_subset(stringr::fruit, r"((..)\1)")
+print(repeated_pair_fruits)
+
+# 2. Parse structured server logs into a tibble
+logs <- c(
+  "WARN [2026-04-10] user=482: Disk 92% full",
+  "INFO [2026-04-11] user=109: Backup complete"
+)
+
+log_pattern <- r"(^(\w+) \[(\d{4}-\d{2}-\d{2})\] user=(\d+): (.*)$)"
+mat <- str_match(logs, log_pattern)
+
+log_tbl <- tibble(
+  level = mat[, 2],
+  date = mat[, 3],
+  user_id = mat[, 4],
+  message = mat[, 5]
+)
+print(log_tbl)
 ```
 </details>

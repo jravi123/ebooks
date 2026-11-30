@@ -19,7 +19,7 @@ Getting Started with R, RStudio & CLI
 # Why We Program in Data Science
 
 * Point-and-click GUI software (e.g., Excel) limits transparency.
-* GUI operations are unrecorded, unscaleable, and invisible to third parties.
+* GUI operations are unrecorded, unscalable, and invisible to third parties.
 * Programmatic data science uses code scripts as recipes.
 * Code provides an auditable, reproducible record of every analytical step.
 
@@ -90,7 +90,7 @@ Getting Started with R, RStudio & CLI
 
 CLI - command line interface is the text based UI (User Interface) to run commands as opposed to using GUI (Graphical User Interface)
 
-In an CLI you have an interactive prompt where you type a command. It might look something like this:
+In a CLI you have an interactive prompt where you type a command. It might look something like this:
 
 `$ command -o --options argument1 argument2`
 

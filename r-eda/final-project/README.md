@@ -20,7 +20,7 @@ Your project has **two code deliverables** (run locally via `Rscript fetch_bls_d
 Before running `fetch_bls_data.R` or `shiny::runApp()`, make sure you have **R (`>= 4.1.0`, recommended R `4.4.x` or `4.5.x`)** and **RStudio Desktop** installed on your computer (see *Module 1: Installing R and RStudio Desktop* if you need setup instructions).
 
 ### **Install Required R Packages**
-```r
+```r-norun
 install.packages(c(
   "httr2", "jsonlite", "tidyverse", "readxl", "scales",
   "broom", "shiny", "shinydashboard", "ggridges"
@@ -28,7 +28,7 @@ install.packages(c(
 ```
 
 ### **Run the Data-Fetching Script**
-From inside the project directory:
+From inside the `306/` directory:
 ```bash
 Rscript fetch_bls_data.R
 ```
@@ -143,7 +143,7 @@ Explore how these exact datasets are visualized publicly for inspiration (notice
 
 ### **Task 4: Visualizations (`ggplot2` - `6+ Distinct Chart Types`)**
 
-Your Shiny app must include **at least 6 distinct chart types** (with interactive Shiny controls such as dropdowns, sliders, or radio buttons), each answering a specific question with clear titles, subtitles, axis labels with units, zero overlapping text, colorblind-safe palettes, source captions (`Source: U.S. Bureau of Labor Statistics`), and **written insights** displayed right beside or below each visualization.
+Your Shiny app must include **at least 6 distinct chart types** (with interactive Shiny controls such as dropdowns, sliders, or radio buttons), each answering a specific question with clear titles, subtitles, axis labels with units, zero overlapping text, source captions (`Source: U.S. Bureau of Labor Statistics`), and **written insights** displayed right beside or below each visualization.
 
 You may choose from the following **10 chart prompts & R hints** (adapt them to your chosen Task 1 focus area):
 
@@ -231,7 +231,7 @@ Choose a dataset and research question where a **linear regression model (`lm()`
 ##### **2. How to Build `lm()` Inside `app.R` *(Last Section - After EDA & Hypothesis Testing)***
 Every `app.R` file has **three sections from top to bottom**: (1) **Data loading, cleaning & hypothesis testing at the top of `app.R`** (above `ui` and `server`), (2) **`ui <- dashboardPage(...)`**, and (3) **`server <- function(input, output, session) { ... }`**, where you build your **EDA charts first** and place **linear regression model building (`lm()`) LAST** (after EDA and hypothesis testing, outside any `reactive()` so `lm()` fits once per session rather than refitting every time a slider moves):
 
-```r
+```r-norun
 # ===== TOP OF app.R (Data Cleaning & Hypothesis Testing) =====
 qcew_clean <- read_csv("data/bls_qcew_county.csv", ...) |> filter(...)
 my_test    <- aov(annual_avg_wkly_wage ~ industry_clean, data = qcew_clean)
@@ -308,7 +308,7 @@ Launch your app from your project folder (the folder containing `app.R` and `dat
 - **Option A - RStudio (easiest, 1-click):** Open `app.R` in RStudio and click the green **Run App** button at the top-right of the script editor pane.
 - **Option B - R Console (the `>` prompt - NOT bash/Terminal):**
   - *Inside RStudio:* Click the **Console** tab (bottom-left pane showing the `>` prompt, *not* the Terminal tab), set your working directory (*Session → Set Working Directory → To Source File Location*), and run:
-    ```r
+    ```r-norun
     shiny::runApp()
     ```
   - *From a system Terminal (macOS / Linux / Windows):* First `cd` into your project folder, type `R` and press Enter to open the interactive **R Console** (`>`), then run `shiny::runApp()` at the `>` prompt (type `q()` to exit R when done):
@@ -317,12 +317,12 @@ Launch your app from your project folder (the folder containing `app.R` and `dat
     R
     ```
     Then at the `>` R Console prompt:
-    ```r
+    ```r-norun
     shiny::runApp()
     ```
 
 #### **4. Extra Credit *(Optional)* Deploying to Posit Connect Cloud - `0.5 pt`**
-Deploying online is **totally optional** (receives **0.5 pt extra credit**), and provides a live portfolio URL to share. Follow these steps (modeled on the course *ER Injuries Shiny Template* · [Live Demo](https://connect.posit.cloud/jravi123/content/01a204fc-7f04-0149-2390-5e7ab630b838)):
+Deploying online is **totally optional** (receives **0.5 pt extra credit**), and provides a live portfolio URL to share. Follow these steps (modeled on the course [ER Injuries Repo](https://github.com/jravi123/ebooks/tree/main/r-eda/shiny-project-er-injuries) · [Live Demo](https://connect.posit.cloud/jravi123/content/01a204fc-7f04-0149-2390-5e7ab630b838)):
 1. **Use a supported R version (`4.4.x` or `4.5.x`):** Posit Connect Cloud supports **R `4.0.0–4.6.0`** (and `|>` requires `R >= 4.1.0`).
 2. **Generate `renv.lock` right next to `app.R`:** Copy `setup.R` from `shiny-project-er-injuries/` into your project folder and run `source("setup.R")` (or copy the template's `renv.lock` directly if you only use `shiny`, `shinydashboard`, `tidyverse`, `scales`, and `broom`).
 3. **Create a GitHub account & push to a public GitHub repository:**
@@ -379,7 +379,7 @@ Not sure where to apply the `tidyverse` tools covered throughout the course? Her
 - **Join OEWS Metro + National (`by = "occ_code"`):** Filter both `bls_oews_msa.csv` and `bls_oews_national.csv` to `o_group == "detailed"`, then `left_join()` on `occ_code` to compute **`Metro Pay Premium (%)`** (`100 * (a_median_msa - a_median_nat) / a_median_nat`).
 - **Attach State Abbreviations & U.S. Regions to QCEW (`state_lookup` provided in starter `app.R`):** Starter `app.R` already includes the 51-row **`state_lookup`** tibble below (mapping every 2-digit `state_fips` to `state_abbr` and official U.S. Census `region`: `Northeast`, `Midwest`, `South`, `West`). Extract `state_fips = str_sub(area_fips, 1, 2)` and call `left_join(state_lookup, by = "state_fips")` to enable readable state filters in Shiny, multi-state density plots, and regional `chisq.test()` / `aov()` comparisons:
 
-```r
+```r-norun
 state_lookup <- tibble(
   state_fips = c(
     "01","02","04","05","06","08","09","10","11","12","13","15","16","17","18",
@@ -410,7 +410,7 @@ Submit a **zip file or GitHub repository link** containing your **`fetch_bls_dat
 
 - **Introduction & Research Questions** (2 pts) - cohesive focus lens, context, at least 2 BLS datasets selected, and 3–5 clear questions presented on Tab 1
 - **Data Cleaning & Preparation** (3 pts) - documented startup pipeline handling missing values (`2025-10-01` gaps / OEWS suppression & top-coding), `o_group`/FIPS filtering, small-area cutoffs, and feature engineering, summarized on Tab 1
-- **Visualizations (6 distinct chart types - 1 pt each)** (6 pts) - 6 distinct `ggplot2` chart types connected to Shiny controls on Tab 2 with appropriate encodings, legible labels, zero overlapping text, and colorblind-safe palettes
+- **Visualizations (6 distinct chart types - 1 pt each)** (6 pts) - 6 distinct `ggplot2` chart types connected to Shiny controls on Tab 2 with appropriate encodings, legible labels and zero overlapping text.
 - **Task 3: Weighted vs. Unweighted Investigation ("Typical County" vs. "Typical Worker")** (1 pt) - computing and comparing an unweighted vs. employment-weighted metric across groups (e.g., county median vs. employment-weighted average weekly wages in `bls_qcew_county.csv`, or unweighted vs. weighted `workers_per_estab`), explaining what the gap reveals about geographic concentration, and verifying against official BLS `US000` / Data Viewer totals (noting small-county disclosure suppression)
 - **Statistical Hypothesis Testing** (2 pts) - at least one formal test (`t.test()`, `aov()`, `chisq.test()`, or `cor.test()`) displaying $H_0$/$H_1$, test statistic, p-value, decision at $\alpha = 0.05$, and a clear plain-English conclusion on Tab 3
 - **Linear Regression Modeling (`lm()`) & Live Predictor** (4 pts) - well-suited dataset & `lm()` model built in the final modeling section (after EDA and hypothesis testing), displaying rationale/equation, $R^2$ & `broom::tidy()` coefficients, `geom_smooth(method = "lm")` + Residuals vs. Fitted diagnostics, and interactive prediction inputs calling `predict()` with a 95% confidence interval and benchmark comparison on Tab 3
@@ -474,14 +474,14 @@ For complete definitions of raw columns in your downloaded `data/*.csv` files (s
 | Dataset(s) | Key Columns | Official BLS Reference |
 | :--- | :--- | :--- |
 | **`bls_timeseries.csv`** | `series_id`, `metric`, `date`, `value`, `footnotes` | [BLS Series ID Formats (`hlpforma.htm`)](https://www.bls.gov/help/hlpforma.htm) |
-| **`bls_qcew_county.csv`** | `area_fips`, `own_code`, `agglvl_code`, `annual_avg_estabs`, `annual_avg_emplvl`, `total_annual_wages`, `annual_avg_wkly_wage`, `avg_annual_pay` | [QCEW Annual CSV Field Layout](https://www.bls.gov/cew/about-data/downloadable-file-layouts/annual/naics-annual-csv-layout.htm) |
+| **`bls_qcew_county.csv`** | `area_fips`, `own_code`, `agglvl_code`, `annual_avg_estabs`, `annual_avg_emplvl`, `total_annual_wages`, `annual_avg_wkly_wage`, `avg_annual_pay` | [QCEW Annual CSV Field Layout](https://www.bls.gov/cew/about-data/downloadable-file-layouts/annual/naics-based-annual-layout.htm) |
 | **`bls_oews_national.csv`** & **`bls_oews_msa.csv`** | `area`, `occ_code`, `o_group`, `tot_emp`, `jobs_1000`, `loc_quotient`, `h_mean`/`h_median`/`h_pct10`–`90`, `a_mean`/`a_median`/`a_pct10`–`90`, `emp_prse`, `mean_prse` | [OEWS Data Tables & Field Descriptions](https://www.bls.gov/oes/tables.htm) · [OEWS Technical Notes](https://www.bls.gov/oes/current/oes_tec.htm) · [OEWS FAQs](https://www.bls.gov/oes/oes_ques.htm) |
 
 ---
 
 ## **Using AI Coding Assistants (Encouraged - Industry Standard)**
 
-You are welcome and encouraged to use **Google Antigravity (AGY)**, **Claude**, or any other AI coding assistant of your choice (such as Gemini, ChatGPT, or GitHub Copilot) while building this project. In today's data science and software industry, collaborating effectively with AI assistants to write `tidyverse` pipelines, debug Shiny reactivity, and iterate on visualizations is an expected day-to-day skill.
+You are welcome and encouraged to use **Google Antigravity (AGY)**, **Claude**, or any other AI coding assistant of your choice (such as ChatGPT, or GitHub Copilot) while building this project. In today's data science and software industry, collaborating effectively with AI assistants to write `tidyverse` pipelines, debug Shiny reactivity, and iterate on visualizations is an expected day-to-day skill.
 
 ### **Recommended Free-to-Start AI Assistants**
 - **Google Antigravity (AGY):** [https://antigravity.google](https://antigravity.google) - **Free to download and use** within standard usage limits. Antigravity is an agentic AI IDE & CLI that works directly inside your local project folder, so it can inspect your BLS CSVs, help write and debug `fetch_bls_data.R` and `app.R`, and run checks locally.

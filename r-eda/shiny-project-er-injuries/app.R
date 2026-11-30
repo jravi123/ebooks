@@ -1,4 +1,4 @@
-# ER Injuries Explorer — Introductory Shiny Dashboard (NEISS 2017 Data)
+# ER Injuries Explorer: Introductory Shiny Dashboard (NEISS 2017 Data)
 
 # 1. Load required packages ---------------------------------------------------
 library(shiny)           # Core web app framework
@@ -17,9 +17,12 @@ prod_codes <- setNames(products$prod_code, str_to_title(products$title))
 max_age <- max(injuries$age, na.rm = TRUE)
 
 # Helper function: summarize the top 5 categories weighted by survey weight
-top_summary <- function(df, col_name, label) {
+# Note: `weight` is NOT patient body weight. NEISS samples ~100 U.S. hospitals grouped by
+# size/type, so `weight` is a survey weight showing how many nationwide ER visits each row
+# represents (cases from the same hospital stratum share the same weight).
+top_summary <- function(df, col, wt_col, label) {
   df |>
-    count(Category = df[[col_name]], wt = weight, sort = TRUE) |>
+    count({{ col }}, wt = {{ wt_col }}, sort = TRUE) |>
     slice_head(n = 5) |>
     mutate(n = format(round(n), big.mark = ",")) |>
     setNames(c(label, "Est. Injuries"))
@@ -117,7 +120,9 @@ ui <- dashboardPage(
 # 4. Server Logic -------------------------------------------------------------
 server <- function(input, output, session) {
 
-  # Reactive dataset: filters injuries once and shares the result across outputs
+  # REACTIVE EXPRESSION #1: selected()
+  # Filters injuries ONCE whenever Product, Age Range, or Sex changes, then caches
+  # the result so all downstream outputs reuse it without repeating the computation.
   selected <- reactive({
     injuries |>
       filter(
@@ -130,12 +135,15 @@ server <- function(input, output, session) {
 
   # Right-pane header title matching the selected product code
   output$product_title <- renderText({
-    req(input$code)
+    req(input$code) # shiny::req() ("require"): silently pause if NULL/empty instead of showing an error
+    # match() finds the position of input$code in prod_codes to reverse-look up its Title-Case name
+    # (Tidyverse equivalent: products |> filter(prod_code == input$code) |> pull(title) |> str_to_title())
     names(prod_codes)[match(input$code, prod_codes)]
   })
 
   # KPI cards
   output$total_est <- renderValueBox({
+    # Summing survey `weight` scales sampled hospital cases up to estimated U.S. totals
     est <- round(sum(selected()$weight, na.rm = TRUE))
     valueBox(format(est, big.mark = ","), "Estimated U.S. Injuries", icon = icon("hospital"), color = "light-blue")
   })
@@ -149,12 +157,14 @@ server <- function(input, output, session) {
     valueBox(if (is.na(med)) "—" else paste(med, "yrs"), "Median Patient Age", icon = icon("user"), color = "purple")
   })
 
-  # Top-5 summary tables (reusing our top_summary helper)
-  output$diag <- renderTable(top_summary(selected(), "diag", "Diagnosis"), striped = TRUE, width = "100%")
-  output$body_part <- renderTable(top_summary(selected(), "body_part", "Body Part"), striped = TRUE, width = "100%")
-  output$location <- renderTable(top_summary(selected(), "location", "Location"), striped = TRUE, width = "100%")
+  # Top-5 summary tables (reusing our top_summary helper with unquoted column names)
+  output$diag <- renderTable(top_summary(selected(), diag, weight, "Diagnosis"), striped = TRUE, width = "100%")
+  output$body_part <- renderTable(top_summary(selected(), body_part, weight, "Body Part"), striped = TRUE, width = "100%")
+  output$location <- renderTable(top_summary(selected(), location, weight, "Location"), striped = TRUE, width = "100%")
 
-  # Aggregate injuries by age and sex, then join population to compute rates per 10,000
+  # REACTIVE EXPRESSION #2: df_summary()
+  # Chains off selected() to aggregate weighted injuries & join population ONCE per filter change.
+  # Because it is cached, toggling Y-Axis Metric (input$y) reuses df_summary() without re-joining!
   df_summary <- reactive({
     selected() |>
       count(age, sex, wt = weight) |>
@@ -182,7 +192,7 @@ server <- function(input, output, session) {
   # Sample ER case narratives (controlled by the sidebar input)
   output$cases_table <- renderTable({
     validate(need(nrow(selected()) > 0, "No matching cases for the selected filters."))
-    req(input$num_cases)
+    req(input$num_cases) # Silently pause if the numeric box is temporarily cleared (NA)
     n_rows <- max(1, min(25, as.integer(input$num_cases)))
     selected() |>
       slice_head(n = n_rows) |>

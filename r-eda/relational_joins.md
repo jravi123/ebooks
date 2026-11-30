@@ -25,22 +25,12 @@ To see how tables relate to one another, we use the `nycflights13` package. Beyo
 3. **`weather`**: Records hourly meteorological observations at each airport.
 4. **`planes`**: Logs construction specs (seats, manufacturer, model) for each unique aircraft.
 
-```
-                  ┌─────────────────┐
-                  │    airlines     │
-                  └─────────────────┘
-                           │ (carrier)
-                           ▼
- ┌─────────────┐  (tailnum) ┌─────────────┐ (origin, dest) ┌──────────────┐
- │   planes    │───────────►│   flights   │◄───────────────│   airports   │
- └─────────────┘            └─────────────┘                └──────────────┘
-                                   │
-                                   │ (origin, year, month, day, hour)
-                                   ▼
-                            ┌─────────────┐
-                            │   weather   │
-                            └─────────────┘
-```
+| Table | Primary Key | Foreign Key Connection in `flights` | Entity Stored |
+| :--- | :--- | :--- | :--- |
+| **`airlines`** | `carrier` | `flights$carrier` | Full airline names for 2-letter carrier codes |
+| **`airports`** | `faa` | `flights$origin`, `flights$dest` | Airport coordinates, altitude, and timezones |
+| **`planes`** | `tailnum` | `flights$tailnum` | Aircraft manufacturer, model, engines, and seats |
+| **`weather`** | `(origin, year, month, day, hour)` | `flights` origin + hourly timestamp | Hourly temperature, wind, and visibility at NYC airports |
 
 These connections form the **relationships** in our database:
 * `flights` connects to `planes` via `tailnum`.
@@ -179,11 +169,23 @@ A Right Join keeps all observations in the right table `y`. It behaves identical
 By default, if you do not specify a key parameter, `dplyr` performs a **Natural Join**, automatically matching all columns that share identical names across both tables:
 
 ```r
-# Automatically joins flights and planes on the shared column 'tailnum'
-left_join(flights, planes)
+# Automatically joins flights and airlines on the single shared column 'carrier'
+flights |>
+  select(year, month, day, carrier, flight) |>
+  left_join(airlines)
 ```
 
-However, if keys have different names across tables, a natural join will throw a compilation error. We must explicitly map them using **`join_by()`** (the modern standard in `dplyr` 1.1.0+):
+> [!WARNING] The Silent Bug in Natural Joins
+> Never rely blindly on a natural join when two tables happen to reuse a column name with a **different meaning**! For example, calling `left_join(flights, planes)` without `by` matches on **both** `tailnum` AND `year`, colliding the flight year (`2013`) with the aircraft's manufacture year (`planes$year`) and leaving most rows unmatched (`NA`). Always pass an explicit `join_by(tailnum)`.
+
+```r
+# Explicit key avoids matching flights$year against planes$year
+flights |>
+  select(year, month, day, tailnum, flight) |>
+  left_join(planes, by = join_by(tailnum))
+```
+
+Additionally, if keys have different names across tables, a natural join will fail. We must explicitly map them using **`join_by()`** (the modern standard in `dplyr` 1.1.0+):
 
 * **Identical column names**: `join_by(key)`
 * **Different column names**: `join_by(origin == faa)` or `join_by(dest == faa)`
@@ -230,6 +232,17 @@ print(mismatched_planes)
 ```
 *Diagnostic Value*: This is an extremely powerful tool for finding database anomalies. For example, looking up these missing tail numbers (such as `N539AA`) in flight tracking databases reveals they represent private jets, which explains why they are missing from commercial passenger aircraft registries!
 
+### Summary Comparison: All Six Join Types
+
+| Join Function | Category | Rows Retained | Adds Columns from `y`? | Primary Analytical Use |
+| :--- | :--- | :--- | :--- | :--- |
+| **`left_join(x, y)`** | Mutating | All rows in `x` (unmatched filled with `NA`) | Yes | Standard lookup enrichment without losing core rows |
+| **`inner_join(x, y)`** | Mutating | Only rows matching in **both** `x` and `y` | Yes | Strict intersection when incomplete matches must be excluded |
+| **`right_join(x, y)`** | Mutating | All rows in `y` | Yes | Equivalent to `left_join(y, x)` |
+| **`full_join(x, y)`** | Mutating | All rows from **both** `x` and `y` | Yes | Preserving complete records from two partial datasets |
+| **`semi_join(x, y)`** | Filtering | Rows in `x` that **have** a match in `y` | No | Filtering `x` against a multi-column summary or top-$k$ table |
+| **`anti_join(x, y)`** | Filtering | Rows in `x` with **no** match in `y` | No | Auditing unmatched keys, typos, or missing foreign-key records |
+
 ---
 
 ## 7. Multi-Match Landmines
@@ -240,27 +253,14 @@ Wrangling relational databases requires caution. Let's study how R handles key d
 This is normal and expected. If the left table contains duplicate values of a key (e.g., a plane flying multiple times in `flights`), and the right table contains a single unique key (`planes`), R replicates the right table's values across all matching rows on the left.
 
 ### Duplicate Keys on Both Sides (Many-to-Many Join Error)
-If keys are duplicated on both sides, R generates the **Cartesian product** of all possible matches:
+If keys are duplicated on both sides, R generates the **Cartesian product** of all possible matches. For example, if Table `x` has 2 rows for `Key = "A"` (`x1`, `x2`) and Table `y` also has 2 rows for `Key = "A"` (`y1`, `y2`), the join expands into $2 \times 2 = 4$ output rows:
 
-```
-     Table x: Key 'A' (2 rows)            Table y: Key 'A' (2 rows)
-          ┌─────┬───────┐                      ┌─────┬───────┐
-          │ Key │ Val_X │                      │ Key │ Val_Y │
-          ├─────┼───────┤                      ├─────┼───────┤
-          │  A  │  x1   │                      │  A  │  y1   │
-          │  A  │  x2   │                      │  A  │  y2   │
-          └─────┴───────┘                      └─────┴───────┘
-                                 ▼
-                     Resulting Join (2 × 2 = 4 rows):
-                     ┌─────┬───────┬───────┐
-                     │ Key │ Val_X │ Val_Y │
-                     ├─────┼───────┼───────┤
-                     │  A  │  x1   │  y1   │
-                     │  A  │  x1   │  y2   │
-                     │  A  │  x2   │  y1   │
-                     │  A  │  x2   │  y2   │
-                     └─────┴───────┴───────┘
-```
+| Output Row | Shared `Key` | `Val_X` (from `x`) | `Val_Y` (from `y`) | Pairing Mechanism |
+| :---: | :---: | :---: | :---: | :--- |
+| 1 | `"A"` | `"x1"` | `"y1"` | Row 1 of `x` $\times$ Row 1 of `y` |
+| 2 | `"A"` | `"x1"` | `"y2"` | Row 1 of `x` $\times$ Row 2 of `y` |
+| 3 | `"A"` | `"x2"` | `"y1"` | Row 2 of `x` $\times$ Row 1 of `y` |
+| 4 | `"A"` | `"x2"` | `"y2"` | Row 2 of `x` $\times$ Row 2 of `y` |
 
 > [!CAUTION] Memory Exhaustion Risk
 > Joining tables with millions of duplicate keys on both sides will cause an exponential row explosion. This can exhaust your system's RAM and instantly crash your R session. Always audit your keys for duplicates using `count()` before performing a join!
@@ -288,7 +288,7 @@ print(setdiff(t1, t2))   # Returns Alice
 
 ## Hands-on Exercises
 
-### Exercise 1: Brand Market Penetration
+### Exercise 1 (Warmup): Brand Market Penetration (`left_join`)
 **Which commercial airlines operate the highest volume of scheduled flights in our dataset, and how can we map their raw carrier codes to their full corporate names to generate a clear leaderboard?**
 
 *Analytical Guidance*:
@@ -318,7 +318,7 @@ flights |>
 
 ---
 
-### Exercise 2: Airport Regional Market Share
+### Exercise 2 (Basic): Airport Regional Market Share
 **How many departures from LaGuardia Airport (LGA) are operated specifically by JetBlue Airways, and how can we filter these records programmatically?**
 
 *Analytical Guidance*:
@@ -349,7 +349,36 @@ flights |>
 
 ---
 
-### Exercise 3: Fleet Deployment Patterns
+### Exercise 3 (Applied): Pacific Time Zone Gateways (`join_by(dest == faa)`)
+**How many scheduled departures in our dataset were bound for destinations located in the Pacific/Honolulu (Hawaii) time zone?**
+
+*Analytical Guidance*:
+Map destinations to airport geographic attributes. Your analysis should:
+1. Merge the flights log with the `airports` dataset. (Hint: Since the destination code is called `dest` in flights but `faa` in airports, specify the mapping explicitly using `join_by(dest == faa)`).
+2. Filter the table to isolate destinations located in the `"Pacific/Honolulu"` time zone (`tzone`).
+3. Return the total count of departures bound for Hawaii.
+
+```r
+# Write your code below and click Run Code
+```
+
+<details>
+<summary>Click to view Answer</summary>
+
+```r
+library(tidyverse)
+library(nycflights13)
+
+flights |>
+  left_join(airports, by = join_by(dest == faa)) |>
+  filter(tzone == "Pacific/Honolulu") |>
+  nrow()
+```
+</details>
+
+---
+
+### Exercise 4 (Intermediate): Fleet Deployment Patterns (`inner_join` & `slice_max`)
 **What is the most frequently flown aircraft model for each unique commercial carrier in our flight database?**
 
 *Analytical Guidance*:
@@ -381,36 +410,7 @@ flights |>
 
 ---
 
-### Exercise 4: Pacific Time Zone Gateways
-**How many scheduled departures in our dataset were bound for destinations located in the Pacific/Honolulu (Hawaii) time zone?**
-
-*Analytical Guidance*:
-Map destinations to airport geographic attributes. Your analysis should:
-1. Merge the flights log with the `airports` dataset. (Hint: Since the destination code is called `dest` in flights but `faa` in airports, specify the mapping explicitly using `join_by()`).
-2. Filter the table to isolate destinations located in the `"Pacific/Honolulu"` time zone (`tzone`).
-3. Return the total count of departures bound for Hawaii.
-
-```r
-# Write your code below and click Run Code
-```
-
-<details>
-<summary>Click to view Answer</summary>
-
-```r
-library(tidyverse)
-library(nycflights13)
-
-flights |>
-  left_join(airports, by = join_by(dest == faa)) |>
-  filter(tzone == "Pacific/Honolulu") |>
-  nrow()
-```
-</details>
-
----
-
-### Exercise 5: Busiest Travel Days under Peak Capacity
+### Exercise 5 (Intermediate): Busiest Travel Days under Peak Capacity
 **Assuming every single scheduled flight was completely full, which calendar day ranks as the busiest of the year in terms of total scheduled passenger seats departing NYC?**
 
 *Analytical Guidance*:
@@ -437,5 +437,37 @@ flights |>
   summarize(total_scheduled_seats = sum(seats, na.rm = TRUE), .groups = "drop") |>
   arrange(desc(total_scheduled_seats)) |>
   head(1)
+```
+</details>
+
+---
+
+### Exercise 6 (Challenge): Auditing Unregistered Aircraft with `anti_join()`
+**Which commercial airlines operate the highest volume of flights whose aircraft tail numbers are missing from the `planes` registry table?**
+
+*Analytical Guidance*:
+Use filtering joins to audit foreign-key mismatches in `nycflights13`. Your analysis should:
+1. Filter `flights` to retain only rows with a non-missing `tailnum`.
+2. Use `anti_join()` against `planes` matching on `join_by(tailnum)` to isolate flights whose aircraft are absent from `planes`.
+3. Count those unmatched flights by `carrier` (`count(carrier, sort = TRUE)`).
+4. Use `left_join(airlines, by = join_by(carrier))` to attach the full airline names and display the top carriers.
+
+```r
+# Write your code below and click Run Code
+```
+
+<details>
+<summary>Click to view Answer</summary>
+
+```r
+library(tidyverse)
+library(nycflights13)
+
+flights |>
+  filter(!is.na(tailnum)) |>
+  anti_join(planes, by = join_by(tailnum)) |>
+  count(carrier, sort = TRUE) |>
+  left_join(airlines, by = join_by(carrier)) |>
+  select(carrier, name, unmatched_flights = n)
 ```
 </details>

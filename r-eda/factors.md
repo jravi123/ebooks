@@ -14,11 +14,47 @@ Furthermore, raw text vectors are highly prone to data-entry errors. A single ty
 
 To solve this, R uses a specialized, highly optimized data type for categorical variables called **Factors**. Factors store your category labels as a lookup table mapped to underlying integers, allowing you to establish custom sorting orders, catch typos instantly, group rare responses, and prepare datasets for rigorous statistical modeling.
 
-In this chapter, we will master categorical variables inside R, understand the mechanics of string vs. factor storage, explore the power of the Tidyverse **`forcats`** package, learn to reorder and collapse labels, and conduct a detailed case study on sociological generational shifts.
+In this chapter, we will master importing delimited datasets with **`readr`**, understand categorical variables inside R, compare string vs. factor storage, explore the Tidyverse **`forcats`** package, learn to reorder and collapse labels, and conduct a detailed case study on sociological generational shifts.
 
 ---
 
-## Part 1: String vs. Factor Architecture
+## Part 1: Importing & Saving Tabular Data with `readr`
+
+Before wrangling categories, you must load raw files reliably. The Tidyverse **`readr`** package provides `read_csv()`, `read_tsv()`, and `read_delim()`, which return clean tibbles, keep exact column names (unlike base R's `read.csv()`), and handle messy headers or sentinel text cleanly.
+
+| `readr` Argument | Purpose | Example |
+| :--- | :--- | :--- |
+| **`col_names`** | Override or disable column headers (`FALSE` or character vector) | `read_csv(csv, col_names = FALSE)` |
+| **`skip`** | Skip `n` metadata lines at the top of a file | `read_csv(file, skip = 3)` |
+| **`na`** | Convert custom sentinel strings into `NA` | `read_csv(csv, na = c("NONE", "EMPTY"))` |
+| **`comment`** | Ignore lines starting with a comment character | `read_csv(csv, comment = "#")` |
+| **`col_types`** | Enforce explicit column schemas (`col_character()`, `col_double()`) | `read_csv(csv, col_types = list(a = col_character()))` |
+
+```r
+library(tidyverse)
+
+# Import an inline CSV with metadata comments and custom NA tokens
+raw_csv <- "
+# Quarterly sales snippet
+Region, Units, Status
+East, 42, OK
+West, NONE, EMPTY
+"
+
+read_csv(I(raw_csv), comment = "#", na = c("NONE", "EMPTY"))
+
+# Inspect parsing issues with problems(), or save cleanly with write_csv() / write_rds()
+```
+
+```r-norun
+# Local file saving examples (run locally in RStudio)
+write_csv(clean_df, "clean_df.csv")
+write_rds(clean_df, "clean_df.rds") # Preserves R types and factor levels
+```
+
+---
+
+## Part 2: String vs. Factor Architecture
 
 It is critical to distinguish between raw strings and structured factors.
 
@@ -26,22 +62,12 @@ It is critical to distinguish between raw strings and structured factors.
 * **Character Strings (`character`)**: Raw text representations. Ideal for unique, high-cardinality values with no repeating categories (such as email addresses, home addresses, or customer names).
 * **Factors (`factor`)**: Categorical representations. R stores factors internally as integer vectors (e.g., `1, 2, 3`) and maps them to a character lookup table called **`levels`**. This is highly efficient for repeating values (such as survey options, blood types, or regions) and is required for regression modeling.
 
-```
-                      Categorical Factor Storage:
-                      
-        Raw Vector:    c("High", "Low", "Medium", "High")
-                             │      │       │        │
-                             ▼      ▼       ▼        ▼
-        Stored Integers:     3      1       2        3
-                             │      │       │        │
-                             └──────┴───────┴────────┘
-                                        │
-                                        ▼ (Lookup Table)
-                              Levels Map:
-                              1 ──► "Low"
-                              2 ──► "Medium"
-                              3 ──► "High"
-```
+| Vector Position | Raw Observed Value in `c("High", "Low", "Medium", "High")` | Stored Integer Code | Mapped Level Label |
+| :---: | :--- | :---: | :--- |
+| `1` | `"High"` | `3` | `"High"` |
+| `2` | `"Low"` | `1` | `"Low"` |
+| `3` | `"Medium"` | `2` | `"Medium"` |
+| `4` | `"High"` | `3` | `"High"` |
 
 ---
 
@@ -102,15 +128,29 @@ sort(birth_months_fac)
 
 ---
 
-## Part 2: Advanced Factor Wrangling with `forcats`
+### Ordinal Factors (`ordered = TRUE`)
+When categories have a strict natural ranking (such as `"Low" < "Medium" < "High"`), pass **`ordered = TRUE`** alongside `levels`:
+
+```r
+risk_levels <- factor(
+  c("Medium", "High", "Low"),
+  levels = c("Low", "Medium", "High"),
+  ordered = TRUE
+)
+print(risk_levels)
+```
+
+---
+
+## Part 3: Advanced Factor Wrangling with `forcats`
 
 The Tidyverse includes **`forcats`** (specifically designed for categorical data). All functions in `forcats` start with the **`fct_`** prefix.
 
-We will illustrate these tools using the **`gss18`** dataset, which contains records from the **General Social Survey (GSS)**—a long-running sociological tracking study of the American public:
+We will illustrate these tools using the **`gss18`** dataset, which contains records from the **General Social Survey (GSS)**, a long-running sociological tracking study of the American public (and for offline practice, `forcats::gss_cat` is built directly into the `forcats` package):
 
 ```r
-# Load the General Social Survey 2018 dataset
-gss18 <- read_csv("https://raw.githubusercontent.com/jravi123/datasets/refs/heads/main/datasets/gss18.csv")
+# Load the General Social Survey 2018 dataset (or inspect built-in forcats::gss_cat)
+gss18 <- read_csv("https://raw.githubusercontent.com/jravi123/ebooks/main/r-eda/dataset/gss18.csv")
 glimpse(gss18)
 ```
 
@@ -155,6 +195,13 @@ When plotting multiple continuous lines over time colored by a categorical varia
 We can use **`fct_reorder2(.f, .x, .y)`**, which reorders the categorical levels of factor `.f` based on the `.y` values associated with the *largest* `.x` values (the rightmost point of the lines):
 
 ```r
+# Compute marital proportions by age using built-in gss_cat
+by_age <- gss_cat |>
+  filter(!is.na(age)) |>
+  count(age, marital) |>
+  group_by(age) |>
+  mutate(prop = n / sum(n))
+
 # Reorder legend categories to match line order at the far right of the timeline
 ggplot(by_age, aes(x = age, y = prop, color = fct_reorder2(marital, age, prop))) +
   geom_line(linewidth = 1) +
@@ -196,6 +243,10 @@ cleaned_fruit <- fct_recode(fruit_factor,
   "fruit" = "banana"
 )
 print(levels(cleaned_fruit)) # "fruit" "bear" "dear"
+
+# Transform all level names programmatically with fct_relabel()
+mixed_case <- factor(c("Linux", "Windows", "LINUX"))
+print(levels(fct_relabel(mixed_case, tolower)))
 ```
 
 ---
@@ -223,26 +274,43 @@ gss_grouped |> count(party_coalition)
 Rather than manually collapsing levels, you can automatically lump rare categories together into an `"Other"` category:
 * **`fct_lump_lowfreq(f)`**: Progressively lumps the smallest categories into `"Other"`, keeping `"Other"` as the smallest category.
 * **`fct_lump_n(f, n)`**: Retains only the `n` most common categories and lumps everything else.
+* **`fct_lump_min(f, min)`**: Lumps any category appearing strictly fewer than `min` times into `"Other"`.
 
 ```r
 # Retain only the top 10 most common religious groups, lumping the rest
 gss18 |>
   mutate(relig_lumped = fct_lump_n(relig, n = 10)) |>
   count(relig_lumped, sort = TRUE)
+
+# Lump categories appearing fewer than 2 times on an offline vector
+servers_demo <- factor(c("linux", "linux", "windows", "windows", "bsd"))
+levels(fct_lump_min(servers_demo, min = 2))
 ```
 
 > [!TIP] Visualizing Lumped Variables
-> To keep your charts clean without losing detail, you can plot lumped categories on your main axis, but use the full, unlumped categories for your legend fill colors:
-> ```r
-> gss18 |> 
->   ggplot(aes(x = fct_lump(relig, n = 3), fill = relig)) +
->   geom_bar() +
->   labs(x = "Primary Religious Groups (Lumped)", fill = "Detailed Religion")
-> ```
+> To keep your charts clean without losing detail, you can plot lumped categories on your main axis, while using the full, unlumped categories for your legend fill colors:
+
+```r
+gss18 |>
+  ggplot(aes(x = fct_lump_n(relig, n = 3), fill = relig)) +
+  geom_bar() +
+  labs(x = "Primary Religious Groups (Lumped)", fill = "Detailed Religion")
+```
+
+### `forcats` Toolkit Summary
+
+| Function | Category | Purpose |
+| :--- | :--- | :--- |
+| **`fct_reorder(f, x)`** | Reordering Levels | Sort levels by values of another numeric variable |
+| **`fct_reorder2(f, x, y)`** | Reordering Levels | Align legend levels with the rightmost line endpoints |
+| **`fct_infreq(f)` / `fct_rev(f)`** | Reordering Levels | Order by frequency descending, or reverse current level order |
+| **`fct_recode()` / `fct_relabel()`** | Modifying Values | Rename levels manually or transform every label via a function |
+| **`fct_collapse()`** | Modifying Values | Merge multiple fine-grained levels into broader named groups |
+| **`fct_lump_n()` / `fct_lump_min()`** | Lumping Rare Levels | Combine infrequent levels into an `"Other"` bucket |
 
 ---
 
-## Part 3: Sociological Generational Case Study
+## Part 4: Sociological Generational Case Study
 
 Let's apply our factor-wrangling skills to a sociological case study of generational shifts in the 2018 General Social Survey.
 
@@ -338,7 +406,46 @@ ggplot(gss_generations, aes(x = fct_reorder(generation, tvhours, .fun = median, 
 
 ## Hands-on Exercises
 
-### Exercise 1: Structural Categorization of Risk
+### Exercise 1 (Warmup): Customizing `read_csv()` on Messy Inline Data
+**How do we import a headerless CSV file containing placeholder tokens like `"NONE"` and `"EMPTY"` and convert them cleanly into `NA` values?**
+
+*Analytical Guidance*:
+Parse the inline `csv` text string using `read_csv()`:
+1. First read `csv` with `col_names = FALSE` and `na = c("NONE", "EMPTY")`.
+2. Next read the same `csv` string while supplying explicit column names `c("flag", "greeting", "metric", "status")`.
+3. Print both tibbles to verify the column names and `NA` conversions.
+
+```r
+# Write your code below and click Run Code
+```
+
+<details>
+<summary>Click to view Answer</summary>
+
+```r
+library(tidyverse)
+
+csv <- '
+1,hello, NONE, EMPTY
+0,goodbye,-3, 100
+1,NONE,1.111111, EMPTY
+'
+
+# 1. Read with default X1..X4 headers
+read_csv(I(csv), col_names = FALSE, na = c("NONE", "EMPTY"))
+
+# 2. Read with explicit custom column names
+read_csv(
+  I(csv),
+  col_names = c("flag", "greeting", "metric", "status"),
+  na = c("NONE", "EMPTY")
+)
+```
+</details>
+
+---
+
+### Exercise 2 (Basic): Structural Categorization of Risk
 **How can we convert raw patient health screening logs into structured, logically ordered categories to ensure that clinical risk assessments are sorted correctly during medical audits?**
 
 *Analytical Guidance*:
@@ -373,7 +480,44 @@ print(ordered_risk)
 
 ---
 
-### Exercise 2: Auditing Server Infrastructure Records
+### Exercise 3 (Applied): Reordering Survey Summaries with `fct_reorder()`
+**How does average daily television consumption differ across religious groups in `forcats::gss_cat`, and how can we reorder the categories so the trend is immediately readable?**
+
+*Analytical Guidance*:
+Using the built-in `gss_cat` dataset:
+1. Filter out missing `tvhours` rows with `filter(!is.na(tvhours))`.
+2. Group by `relig` and summarize `mean_tv = mean(tvhours)`.
+3. Mutate `relig = fct_reorder(relig, mean_tv)` and render a horizontal point plot (`x = mean_tv`, `y = relig`) with `theme_minimal()`.
+
+```r
+# Write your code below and click Run Code
+```
+
+<details>
+<summary>Click to view Answer</summary>
+
+```r
+library(tidyverse)
+
+gss_cat |>
+  filter(!is.na(tvhours)) |>
+  group_by(relig) |>
+  summarize(mean_tv = mean(tvhours)) |>
+  mutate(relig = fct_reorder(relig, mean_tv)) |>
+  ggplot(aes(x = mean_tv, y = relig)) +
+  geom_point(size = 3, color = "steelblue") +
+  theme_minimal() +
+  labs(
+    title = "Average Daily TV Hours by Religious Group",
+    x = "Mean Daily TV Hours",
+    y = "Religion"
+  )
+```
+</details>
+
+---
+
+### Exercise 4 (Intermediate): Auditing Server Infrastructure Records
 **What is the most efficient way to clean, group, and summarize irregular, unstructured server operating system labels in our database to prepare a clear systems infrastructure inventory?**
 
 *Analytical Guidance*:
@@ -386,8 +530,8 @@ Clean and collapse server category profiles. Your analysis should:
    * Combine `"ubuntu linux"`, `"centos linux"`, and `"redhat linux"` into `"linux"`.
    * Combine `"windows server 2022"` and `"windows server 2019"` into `"windows"`.
    * Leave `"freebsd"` as is.
-5. Identify rare categories and lump any levels appearing fewer than 2 times into an `"other"` category using **`fct_lump_min()`**.
-6. Print the final level names of your factor variable to verify that they are: `"linux"`, `"windows"`, and `"other"`.
+5. Identify rare categories and lump any levels appearing fewer than 2 times into an `"Other"` category using **`fct_lump_min()`**.
+6. Print the final level names of your factor variable to verify that they are `"linux"`, `"windows"`, and `"Other"`.
 
 ```r
 # Write your code below and click Run Code
@@ -416,6 +560,43 @@ servers_lumped <- fct_lump_min(servers_collapsed, min = 2)
 
 # Print final standardized levels
 print(levels(servers_lumped))
-# Expected output: "linux" "windows" "other"
+```
+</details>
+
+---
+
+### Exercise 5 (Challenge): Party Coalitions & Conditional Proportions (`gss_cat`)
+**How do religious distributions vary conditional on political coalition in the built-in `forcats::gss_cat` survey dataset?**
+
+*Analytical Guidance*:
+Combine factor collapsing, lumping, and conditional proportion tables:
+1. Mutate `gss_cat` to create `party_coalition` using `fct_collapse(partyid, ...)` collapsing `"Strong republican"` and `"Not str republican"` into `"Republican"`, `"Ind,near rep"`, `"Independent"`, and `"Ind,near dem"` into `"Independent"`, `"Not str democrat"` and `"Strong democrat"` into `"Democrat"`, and grouping remaining responses (`"No answer"`, `"Don't know"`, `"Other party"`) into `"Other"`.
+2. Create `relig_top3 = fct_lump_n(relig, n = 3)`.
+3. Cross-tabulate `party_coalition` vs. `relig_top3` with `table()`, and compute row-normalized conditional proportions (`prop.table(..., margin = 1) |> round(3)`).
+
+```r
+# Write your code below and click Run Code
+```
+
+<details>
+<summary>Click to view Answer</summary>
+
+```r
+library(tidyverse)
+
+gss_summary <- gss_cat |>
+  mutate(
+    party_coalition = fct_collapse(
+      partyid,
+      "Republican" = c("Strong republican", "Not str republican"),
+      "Independent" = c("Ind,near rep", "Independent", "Ind,near dem"),
+      "Democrat" = c("Not str democrat", "Strong democrat"),
+      "Other" = c("No answer", "Don't know", "Other party")
+    ),
+    relig_top3 = fct_lump_n(relig, n = 3)
+  )
+
+coalition_table <- table(gss_summary$party_coalition, gss_summary$relig_top3)
+prop.table(coalition_table, margin = 1) |> round(3)
 ```
 </details>

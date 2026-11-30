@@ -20,15 +20,11 @@ Standard linear regression (`lm()`) is highly unsuitable for binary outcomes. Fo
 
 To understand logistic regression, we must master the conversion between three scales:
 
-```
-                            Scale Conversions:
-                            
-        Scale                 Formula                         Boundaries
-     ─────────────          ───────────────────────────────   ─────────────
-      • Probability (p)      Actual likelihood of occurrence   [0, 1]
-      • Odds                 p / (1 - p)                       [0, ∞)
-      • Log-Odds (Logit)     log(p / (1 - p))                  (-∞, +∞)
-```
+| Scale | Mathematical Formula | Numeric Range | Role in Logistic Regression |
+| :--- | :--- | :--- | :--- |
+| **Probability ($p$)** | Likelihood of `TRUE` / `1` | $[0, 1]$ | Target probability returned by `type = "response"` |
+| **Odds** | $\frac{p}{1 - p}$ | $[0, \infty)$ | Ratio of success probability to failure probability |
+| **Log-Odds (Logit)** | $\log\left(\frac{p}{1 - p}\right)$ | $(-\infty, +\infty)$ | Unbounded linear scale fitted directly by `glm()` |
 
 ### The Log-Odds Model
 Instead of modeling probability linearly, we fit a linear combination of predictors to the **log-odds** scale:
@@ -101,20 +97,23 @@ titanic_df |> count(Sex, Survived)
    The coefficient for `SexMale` represents the difference between male and female log-odds:
    $$\text{Offset} = -1.3128 - 1.0043 = -2.3171 \quad (\text{matches SexMale coefficient!})$$
 
-### Generating Probabilities: `type = "response"`
-By default, predicting from a `glm` model yields log-odds. To obtain actual probabilities, we must specify **`type = "response"`**:
+### Generating Probabilities: `type = "response"` and Sigmoid Checks
+By default, predicting from a `glm` model yields log-odds. To obtain actual probabilities, we must specify **`type = "response"`**, or pass the log-odds through the sigmoid function `sigma <- function(x) 1 / (1 + exp(-x))`:
 
 ```r
-# Add probability predictions to our dataframe
+sigma <- function(x) 1 / (1 + exp(-x))
+
+# Exponentiating log-odds coefficients gives Odds Ratios
+exp(coef(gender_model))
+
+# Sigmoid of Intercept equals female survival probability
+sigma(coef(gender_model)[1])
+
+# Add probability predictions directly to our dataframe
 titanic_probs <- titanic_df |>
   add_predictions(gender_model, type = "response")
 
 print(head(titanic_probs))
-# # A tibble: 6 x 4
-#   Class Sex    Age   Survived  pred
-#   <chr> <chr>  <chr> <lgl>    <dbl>
-# 1 1st   Female Child TRUE     0.732 # Female expected survival rate
-# 2 1st   Female Child TRUE     0.732
 ```
 
 ---
@@ -161,14 +160,10 @@ To evaluate a classifier's predictions, we map our predicted probabilities to bi
 
 We summarize these classifications in a **Confusion Matrix**:
 
-```
-                              Confusion Matrix:
-                              
-                            Actual Positive      Actual Negative
-                          ────────────────────  ──────────────────
-      • Predicted Positive  True Positive (TP)    False Positive (FP)
-      • Predicted Negative  False Negative (FN)   True Negative (TN)
-```
+| Predicted Outcome | Actual Positive (`TRUE`) | Actual Negative (`FALSE`) |
+| :--- | :--- | :--- |
+| **Predicted Positive** | **True Positive (TP)**: Survivor correctly flagged | **False Positive (FP)**: Non-survivor falsely flagged |
+| **Predicted Negative** | **False Negative (FN)**: Missed actual survivor | **True Negative (TN)**: Non-survivor correctly cleared |
 
 ### Key Performance Metrics:
 * **True Positive Rate (TPR)** (Sensitivity / Recall): The proportion of actual survivors correctly predicted by the model:
@@ -183,39 +178,55 @@ We summarize these classifications in a **Confusion Matrix**:
   
   $$\text{Specificity} = \frac{\text{TN}}{\text{TN} + \text{FP}} = 1 - \text{FPR}$$
 
+Let's evaluate `TP`, `FP`, `TN`, `FN`, `TPR`, and `FPR` on our multi-variable Titanic model across several thresholds (`0.1` to `0.9`) using `map_dfr()`:
+
+```r
+titanic_pred <- titanic_df |>
+  add_predictions(multi_model, type = "response")
+
+map_dfr(c(0.1, 0.3, 0.5, 0.7, 0.9), function(thresh) {
+  titanic_pred |>
+    mutate(
+      pred_class = pred >= thresh,
+      tp = pred_class & Survived,
+      fp = pred_class & !Survived,
+      tn = !pred_class & !Survived,
+      fn = !pred_class & Survived
+    ) |>
+    summarize(
+      threshold = thresh,
+      accuracy = mean(pred_class == Survived),
+      tpr = sum(tp) / (sum(tp) + sum(fn)),
+      fpr = sum(fp) / (sum(fp) + sum(tn))
+    )
+})
+```
+
 ---
 
-## Part 5: The Threshold Trade-off & Cross-Validation
+## Part 5: The Threshold Trade-off & Train/Test Validation
 
 Choosing a classification threshold involves a fundamental trade-off:
 
-```
-                            Threshold Decisions:
-                            
-        Threshold Choice                  Impact on Metrics
-     ───────────────────────            ──────────────────────────────────────────────────
-      • High Threshold (0.8)             Low FPR (good, few false alarms), but low TPR 
-                                         (misses actual survivors).
-      • Low Threshold (0.2)              High TPR (captures survivors), but high FPR 
-                                         (many false alarms).
-```
+| Threshold Choice | Effect on False Positive Rate (FPR) | Effect on True Positive Rate (TPR) |
+| :--- | :--- | :--- |
+| **High Threshold (e.g., `0.8`)** | Low FPR (very few false alarms) | Low TPR (misses many actual positives) |
+| **Low Threshold (e.g., `0.2`)** | High FPR (many false alarms) | High TPR (captures most actual positives) |
 
 ### Splitting Data for Robust Validation
-To assess how well our model generalizes to unseen data, we divide our dataset into **Training** (70%) and **Test** (30%) subsets:
+To assess how well our model generalizes to unseen data, we divide our dataset into **Training** (70%) and **Test** (30%) subsets using base R index sampling (or optionally `caTools::sample.split()` when installed locally):
 
 ```r
-library(caTools)
-
 # Set seed for reproducibility
 set.seed(123)
 
-# Split dataset
-split <- sample.split(titanic_df$Survived, SplitRatio = 0.7)
-train_data <- filter(titanic_df, split == TRUE)
-test_data  <- filter(titanic_df, split == FALSE)
+# 70% training / 30% testing split
+train_idx  <- sample(seq_len(nrow(titanic_df)), size = floor(0.7 * nrow(titanic_df)))
+train_data <- titanic_df[train_idx, ]
+test_data  <- titanic_df[-train_idx, ]
 
 # Fit model on training data
-log_model <- glm(Survived ~ ., data = train_data, family = "binomial")
+log_model <- glm(Survived ~ Class + Age + Sex, data = train_data, family = "binomial")
 
 # Compute predicted probabilities on test data
 test_predictions <- test_data |>
@@ -226,22 +237,55 @@ accuracy <- test_predictions |>
   mutate(pred_outcome = if_else(predicted_prob >= 0.5, TRUE, FALSE)) |>
   summarize(acc = mean(pred_outcome == Survived))
 
-cat("Validation Accuracy on Unseen Test Data:", accuracy$acc * 100, "%\n")
+cat("Validation Accuracy on Unseen Test Data:", round(accuracy$acc * 100, 2), "%\n")
 ```
 
 ---
 
 ## Hands-on Exercises
 
-### Exercise 1: Fuel Efficiency Logistic Classifier
+### Exercise 1 (Warmup): Probability, Odds, Log-Odds & Sigmoid Conversions
+**How do probabilities, odds, and log-odds relate mathematically, and how do we verify that the sigmoid function $\sigma(x)$ recovers the original probabilities?**
+
+*Analytical Guidance*:
+Implement and test the logit and sigmoid transforms:
+1. Write `to_log_odds <- function(p) log(p / (1 - p))` and `sigma <- function(x) 1 / (1 + exp(-x))`.
+2. Build a tibble with `p = c(0.1, 0.25, 0.5, 0.75, 0.9)`, `odds = p / (1 - p)`, `log_odds = to_log_odds(p)`, and `recovered_p = sigma(log_odds)`.
+3. Print the tibble to verify `recovered_p` equals `p`.
+
+```r
+# Write your code below and click Run Code
+```
+
+<details>
+<summary>Click to view Answer</summary>
+
+```r
+library(tidyverse)
+
+to_log_odds <- function(p) log(p / (1 - p))
+sigma <- function(x) 1 / (1 + exp(-x))
+
+tibble(
+  p = c(0.1, 0.25, 0.5, 0.75, 0.9),
+  odds = p / (1 - p),
+  log_odds = to_log_odds(p),
+  recovered_p = sigma(log_odds)
+)
+```
+</details>
+
+---
+
+### Exercise 2 (Basic): Fuel Efficiency Logistic Classifier (`glm`)
 **How can we use engine displacement and cylinder counts to predict whether a vehicle is fuel-efficient (achieving more than 25 MPG)?**
 
 *Analytical Guidance*:
 Fit a logistic regression model. Your analysis should:
-1. Load `library(tidyverse)` and `library(modelr)`.
+1. Load `library(tidyverse)`.
 2. Mutate the `mpg` dataset to add a binary column: `is_efficient = if_else(hwy > 25, 1, 0)`.
 3. Fit a logistic model predicting `is_efficient` based on engine size (`displ`) and cylinders (`cyl`) using `glm()`, specifying `family = "binomial"`. Store it in `efficiency_model`.
-4. Print the summary and evaluate the slope coefficients.
+4. Print `summary(efficiency_model)` and inspect the slope signs.
 
 ```r
 # Write your code below and click Run Code
@@ -270,16 +314,14 @@ summary(efficiency_model)
 
 ---
 
-### Exercise 2: Evaluating Classifier Accuracy on Test Data
-**How do we assess the predictive performance of our vehicle fuel-efficiency classifier on unseen validation datasets?**
+### Exercise 3 (Applied): Predicting Log-Odds vs. Response Probabilities
+**What is the difference between `predict()` without `type` vs. `predict(..., type = "response")`, and how do we convert default log-odds predictions manually?**
 
 *Analytical Guidance*:
-Generate predictions and calculate test accuracy. Your analysis should:
-1. Load `library(tidyverse)`, `library(modelr)`, and `library(caTools)`.
-2. Reuse the mutated `mpg_binary` dataset from Exercise 1.
-3. Split the data into 70% training and 30% testing subsets using `sample.split(mpg_binary$is_efficient, SplitRatio = 0.7)`.
-4. Fit the model on the training set and compute predicted probabilities on the test set.
-5. Compute the final classification accuracy on the test dataset using a $0.5$ threshold.
+Compare prediction scales on candidate vehicles:
+1. Build `mpg_binary` and fit `efficiency_model <- glm(is_efficient ~ displ + cyl, family = "binomial", data = mpg_binary)`.
+2. Create `candidates <- tibble(displ = c(1.8, 3.0, 5.2), cyl = c(4, 6, 8))`.
+3. Add `log_odds = predict(efficiency_model, newdata = candidates)`, `prob_response = predict(efficiency_model, newdata = candidates, type = "response")`, and `prob_manual = 1 / (1 + exp(-log_odds))`, and confirm `prob_response` matches `prob_manual`.
 
 ```r
 # Write your code below and click Run Code
@@ -290,26 +332,124 @@ Generate predictions and calculate test accuracy. Your analysis should:
 
 ```r
 library(tidyverse)
-library(caTools)
 
-# Set seed and split data
+mpg_binary <- mpg |>
+  mutate(is_efficient = if_else(hwy > 25, 1, 0))
+
+efficiency_model <- glm(is_efficient ~ displ + cyl, family = "binomial", data = mpg_binary)
+
+candidates <- tibble(
+  displ = c(1.8, 3.0, 5.2),
+  cyl   = c(4, 6, 8)
+)
+
+candidates |>
+  mutate(
+    log_odds = predict(efficiency_model, newdata = candidates),
+    prob_response = predict(efficiency_model, newdata = candidates, type = "response"),
+    prob_manual = 1 / (1 + exp(-log_odds))
+  )
+```
+</details>
+
+---
+
+### Exercise 4 (Intermediate): Evaluating Classifier Accuracy on Test Data
+**How do we assess the predictive performance of our vehicle fuel-efficiency classifier on an unseen 30% validation split?**
+
+*Analytical Guidance*:
+Generate predictions and calculate test accuracy:
+1. Prepare `mpg_binary <- mpg |> mutate(is_efficient = if_else(hwy > 25, 1, 0))`.
+2. Split `mpg_binary` into a 70% training set and 30% testing set using `set.seed(42)` and `sample(seq_len(nrow(mpg_binary)), size = floor(0.7 * nrow(mpg_binary)))`.
+3. Fit `glm(is_efficient ~ displ + cyl, family = "binomial", data = train_mpg)`.
+4. Compute predicted probabilities on `test_mpg` with `type = "response"` and compute classification accuracy at threshold `0.5`.
+
+```r
+# Write your code below and click Run Code
+```
+
+<details>
+<summary>Click to view Answer</summary>
+
+```r
+library(tidyverse)
+
+mpg_binary <- mpg |>
+  mutate(is_efficient = if_else(hwy > 25, 1, 0))
+
+# Set seed and split data (70% train / 30% test)
 set.seed(42)
-split <- sample.split(mpg_binary$is_efficient, SplitRatio = 0.7)
-train_mpg <- filter(mpg_binary, split == TRUE)
-test_mpg  <- filter(mpg_binary, split == FALSE)
+train_idx <- sample(seq_len(nrow(mpg_binary)), size = floor(0.7 * nrow(mpg_binary)))
+train_mpg <- mpg_binary[train_idx, ]
+test_mpg  <- mpg_binary[-train_idx, ]
 
 # Fit model on training data
 mpg_model <- glm(is_efficient ~ displ + cyl, family = "binomial", data = train_mpg)
 
-# Compute probabilities on test data
-test_mpg_preds <- test_mpg |>
-  mutate(pred_prob = predict(mpg_model, newdata = test_mpg, type = "response"))
-
-# Calculate accuracy
-accuracy_summary <- test_mpg_preds |>
-  mutate(pred_class = if_else(pred_prob >= 0.5, 1, 0)) |>
+# Compute probabilities and accuracy on test data
+accuracy_summary <- test_mpg |>
+  mutate(
+    pred_prob = predict(mpg_model, newdata = test_mpg, type = "response"),
+    pred_class = if_else(pred_prob >= 0.5, 1, 0)
+  ) |>
   summarize(accuracy = mean(pred_class == is_efficient))
 
 print(accuracy_summary)
+```
+</details>
+
+---
+
+### Exercise 5 (Challenge): Confusion Matrix & Threshold Trade-off Sweep on Titanic
+**How do classification accuracy, True Positive Rate (TPR), and False Positive Rate (FPR) shift as we vary our decision threshold on a trained Titanic survival classifier?**
+
+*Analytical Guidance*:
+Build and sweep a multi-predictor logistic classifier using built-in `datasets::Titanic`:
+1. Expand `Titanic` into `titanic_df` (`Survived = Survived == "Yes"`, replicating each row by `n`).
+2. Split `titanic_df` 70%/30% (`set.seed(123)`) and fit `glm(Survived ~ Class + Sex + Age, data = train_df, family = "binomial")`.
+3. Add test-set probabilities using `add_predictions(..., type = "response")`, then use `map_dfr(c(0.3, 0.5, 0.7), ...)` to report `threshold`, `accuracy`, `tpr`, and `fpr`.
+
+```r
+# Write your code below and click Run Code
+```
+
+<details>
+<summary>Click to view Answer</summary>
+
+```r
+library(tidyverse)
+library(modelr)
+
+data(Titanic)
+titanic_tbl <- Titanic |>
+  as_tibble() |>
+  mutate(Survived = Survived == "Yes")
+
+titanic_df <- titanic_tbl[rep(seq_len(nrow(titanic_tbl)), titanic_tbl$n), -5]
+
+set.seed(123)
+train_idx <- sample(seq_len(nrow(titanic_df)), size = floor(0.7 * nrow(titanic_df)))
+train_df <- titanic_df[train_idx, ]
+test_df  <- titanic_df[-train_idx, ]
+
+titanic_mdl <- glm(Survived ~ Class + Sex + Age, data = train_df, family = "binomial")
+test_scored <- test_df |> add_predictions(titanic_mdl, type = "response")
+
+map_dfr(c(0.3, 0.5, 0.7), function(thresh) {
+  test_scored |>
+    mutate(
+      pred_class = pred >= thresh,
+      tp = pred_class & Survived,
+      fp = pred_class & !Survived,
+      tn = !pred_class & !Survived,
+      fn = !pred_class & Survived
+    ) |>
+    summarize(
+      threshold = thresh,
+      accuracy = mean(pred_class == Survived),
+      tpr = sum(tp) / (sum(tp) + sum(fn)),
+      fpr = sum(fp) / (sum(fp) + sum(tn))
+    )
+})
 ```
 </details>

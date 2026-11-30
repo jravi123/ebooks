@@ -2,27 +2,17 @@
 
 ## What is Exploratory Data Analysis?
 
-Exploratory Data Analysis (EDA) is not a rigid set of mathematical rules or a checklist to tick off; it is a creative, iterative mindset. As John Tukey—the father of EDA—famously stated: 
+Exploratory Data Analysis (EDA) is not a rigid set of mathematical rules or a checklist to tick off; it is a creative, iterative mindset. As John Tukey, the father of EDA, famously stated:
 
 > "The greatest value of a picture is when it forces us to notice what we never expected to see."
 
-In EDA, you treat your dataset like a crime scene. Your goal is to systematically investigate the data, search for hidden patterns, expose outliers and anomalies, identify missingness structures, and build intuition. You do this by continuously cycling through three steps:
+In EDA, you treat your dataset like a crime scene. Your goal is to systematically investigate the data, search for hidden patterns, expose outliers and anomalies, identify missingness structures, and build intuition. You do this by continuously cycling through three iterative steps:
 
-```
-                  ┌────────────────────────────────────────┐
-                  │ 1. Formulate data-driven questions.    │◄────────┐
-                  └────────────────────────────────────────┘         │
-                                      │                              │
-                                      ▼                              │
-                  ┌────────────────────────────────────────┐         │
-                  │ 2. Investigate via plots & transforms. │         │
-                  └────────────────────────────────────────┘         │
-                                      │                              │
-                                      ▼                              │
-                  ┌────────────────────────────────────────┐         │
-                  │ 3. Refine questions & generate new ones│─────────┘
-                  └────────────────────────────────────────┘
-```
+| Cycle Step | Analytical Goal | Core R Verbs & Plots |
+| :--- | :--- | :--- |
+| **1. Formulate Questions** | Narrow raw curiosity into testable data questions | `glimpse()`, `summary()`, `colSums(is.na())` |
+| **2. Visualize & Transform** | Search for distributions, outliers, and group differences | `ggplot()`, `geom_histogram()`, `geom_boxplot()`, `filter()` |
+| **3. Refine & Repeat** | Use unexpected findings to ask sharper follow-up questions | Adjusting `binwidth`, faceting, adding confounding variables |
 
 To explore any dataset systematically, we focus our inquiry on two fundamental behaviors:
 1. **Variation**: How a single variable behaves within itself (its range, typical values, spread, and anomalies).
@@ -120,18 +110,30 @@ ggplot(diamonds, aes(x = carat)) +
 
 **The Discovery**: This fine-grained histogram reveals massive, sharp spikes at exact decimal boundaries (e.g., 0.3, 0.5, 0.7, 1.0, 1.5 carats) followed by complete empty spaces immediately below them. This tells us that diamonds are intentionally cut to clear premium carat boundaries for higher pricing, exposing human rounding bias!
 
+### The `$1,500` Retail Price Gap
+Zooming into prices under `$5,000` with a narrow binwidth similarly exposes a surprising real-world anomaly: almost no diamonds in this catalog are priced right around `$1,500`.
+
+```r
+# Inspect fine-grained diamond price distribution below $5,000
+diamonds |>
+  filter(price < 5000) |>
+  ggplot(aes(x = price)) +
+  geom_histogram(binwidth = 50, fill = "steelblue", color = "white") +
+  labs(title = "Diamond Price Distribution (< $5,000)", x = "Price (USD)", y = "Count")
+```
+
 ---
 
 ### E. Advanced Multi-Column Profiling
-To visualize the distributions of all numerical variables in a dataset at once, we can use a powerful Tidyverse pipeline. This reshapes the columns into a long format and facets them:
+To visualize the distributions of all numerical variables in a dataset at once, we can use a powerful Tidyverse pipeline. This reshapes the columns into a long format using `pivot_longer()` and facets them:
 
 ```r
 # Profile all numerical variables simultaneously
 diamonds |>
   select(where(is.numeric)) |>
-  gather() |>
+  pivot_longer(everything(), names_to = "key", values_to = "value") |>
   ggplot(aes(x = value, fill = key)) +
-  geom_histogram(binwidth = 0.5) +
+  geom_histogram(bins = 30, show.legend = FALSE) +
   facet_wrap(~key, scales = "free") +
   labs(title = "Distributions of Numerical Features")
 ```
@@ -168,6 +170,22 @@ To make comparative boxplots easier to read, we can use **`fct_reorder()`** from
 ggplot(diamonds, aes(x = fct_reorder(cut, price, median), y = price)) +
   geom_boxplot(fill = "lightgreen") +
   labs(x = "Cut (Ordered by Median Price)", y = "Price")
+```
+
+#### Resolving the Cut-Price Paradox (Confounding by Carat)
+Wait: why do lower-quality `"Fair"` cuts appear to have higher median prices than top-tier `"Ideal"` cuts? Checking the distribution of `carat` across `cut` and faceting `carat` vs. `price` solves the mystery immediately: `"Fair"` diamonds tend to be **much heavier (higher carat)**, and carat weight dominates price!
+
+```r
+# 1. Compare carat distributions across cut grades
+ggplot(diamonds, aes(x = cut, y = carat, fill = cut)) +
+  geom_boxplot(show.legend = FALSE) +
+  labs(title = "Fair Cuts Tend to Be Larger Stones", x = "Cut Quality", y = "Carat Weight")
+
+# 2. Facet carat vs. price by cut to control for diamond weight
+ggplot(diamonds, aes(x = carat, y = price)) +
+  geom_point(alpha = 0.15) +
+  facet_wrap(~cut) +
+  labs(title = "Price vs. Carat Stratified by Cut Quality", x = "Carat Weight", y = "Price (USD)")
 ```
 
 #### Violin Plots for Density Shape
@@ -255,7 +273,7 @@ diamonds |>
 
 ## Hands-on Exercises
 
-### Exercise 1: Diamond Precision Graded Boundaries
+### Exercise 1 (Warmup): Diamond Precision Graded Boundaries
 **How does human precision-rounding bias manifest in the weight distributions of retail diamonds, and how can we use fine-grained histograms to locate these pricing thresholds?**
 
 *Analytical Guidance*:
@@ -287,14 +305,13 @@ diamonds |>
 
 ---
 
-### Exercise 2: Factoring Visual Quality Reorders
-**How do diamond price distributions behave across different cut qualities, and how can we reorder our plot labels to easily compare median prices?**
+### Exercise 2 (Basic): Factoring Visual Quality Reorders & Checking Confounding
+**How do diamond price distributions behave across different cut qualities, and how can we reorder plot labels and inspect `carat` medians to explain the cut-price paradox?**
 
 *Analytical Guidance*:
-Generate comparative boxplots to explore cut quality vs. price. Your analysis should:
-1. Reorder the categorical `cut` variable on the x-axis based on the median `price` of each group. (Hint: Use `fct_reorder(cut, price, median)`).
-2. Plot these distributions using `geom_boxplot()`, adding a soft fill color.
-3. Identify the paradox: Why do lower-quality cuts (like "Fair") have higher median prices than premium cuts? (Hint: Lower-quality cuts are often saved for much larger, heavier diamonds where carat weight drives the price!).
+Generate comparative boxplots and numerical summaries to explore cut quality vs. price. Your analysis should:
+1. Reorder the categorical `cut` variable on the x-axis based on the median `price` of each group using `fct_reorder(cut, price, median)` and plot with `geom_boxplot()`.
+2. Compute a grouped summary table (`group_by(cut) |> summarize(...)`) showing `median_price = median(price)` and `median_carat = median(carat)` for each cut grade to verify why lower-quality cuts (like `"Fair"`) sell at higher median prices.
 
 ```r
 # Write your code below and click Run Code
@@ -314,12 +331,19 @@ ggplot(diamonds, aes(x = fct_reorder(cut, price, median), y = price, fill = cut)
     x = "Cut Quality",
     y = "Price (USD)"
   )
+
+diamonds |>
+  group_by(cut) |>
+  summarize(
+    median_price = median(price),
+    median_carat = median(carat)
+  )
 ```
 </details>
 
 ---
 
-### Exercise 3: Heatmaps of Visual Attributes
+### Exercise 3 (Applied): Heatmaps of Visual Attributes
 **Where do the highest concentrations of diamond inventory lie when cross-tabulating color grades and cut qualities, and how can we highlight these hotspots using a heatmap?**
 
 *Analytical Guidance*:
@@ -351,7 +375,7 @@ diamonds |>
 
 ---
 
-### Exercise 4: Binned Joint Distributions
+### Exercise 4 (Intermediate): Binned Joint Distributions
 **How can we visualize the joint distribution of carat weight and price for 54,000 diamonds without causing overplotting issues that hide the data density?**
 
 *Analytical Guidance*:
@@ -380,7 +404,7 @@ ggplot(diamonds, aes(x = carat, y = price)) +
 
 ---
 
-### Exercise 5: Stratified Non-Linear Trends
+### Exercise 5 (Challenge): Stratified Non-Linear Trends
 **How does the non-linear relationship between weight and price differ across cut qualities, and how can we visualize these trends using smoothed curves?**
 
 *Analytical Guidance*:

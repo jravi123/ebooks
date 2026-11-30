@@ -162,11 +162,29 @@ group_vars(second_summary) # Output: character(0) (ungrouped)
 
 ---
 
-## 6. Counting & Visual Projections: Bar Charts vs. Col Charts
+## 6. Counting, Sorting & Visual Projections: Bar Charts vs. Col Charts
 
-In EDA, counting category frequencies is so common that R provides multiple pathways to compute and plot them:
+In EDA, counting, sorting, and extracting top categories are so common that `dplyr` provides dedicated helpers alongside `ggplot2` charts:
 
-### A. The Direct Bar Chart (Implicit Counting)
+### A. Sorting with `arrange()` and Slicing Top Rows with `slice_max()`
+* **`arrange(col)`** sorts rows in ascending order; wrap a column in **`desc(col)`** to sort descending.
+* **`slice_max(order_by, n, with_ties = FALSE)`** extracts the top `n` rows by a column (`with_ties = FALSE` guarantees an exact row count when ties occur).
+
+```r
+# Sort manufacturers by average highway MPG (highest first)
+mpg |>
+  group_by(manufacturer) |>
+  summarize(avg_hwy = mean(hwy)) |>
+  arrange(desc(avg_hwy)) |>
+  head(5)
+
+# Extract the exact top 5 most highway-efficient cars
+mpg |>
+  slice_max(order_by = hwy, n = 5, with_ties = FALSE) |>
+  select(manufacturer, model, year, hwy)
+```
+
+### B. The Direct Bar Chart (Implicit Counting)
 `geom_bar()` automatically counts the occurrences of categories under the hood. You only map the $x$-axis:
 
 **How are departing flights distributed across the three New York City airports (EWR, JFK, and LGA)?**
@@ -177,7 +195,7 @@ flights |>
   geom_bar()
 ```
 
-### B. Pre-counted Col Chart (Explicit Counting)
+### C. Pre-counted Col Chart (Explicit Counting)
 If you count category frequencies using the `count()` helper first, you must use `geom_col()` and map **both** $x$ and $y$:
 
 **What are the exact volume counts of departing flights across each of the three NYC airports?**
@@ -191,7 +209,7 @@ flights |>
 
 *Note*: You can also achieve this with `geom_bar(stat = "identity")`, but `geom_col()` is cleaner and preferred.
 
-### C. Relative Frequency Stacked Charts
+### D. Relative Frequency Stacked Charts
 To compare distributions across subgroups, use `position = "fill"`. This scales each bar to 100% (proportion 1.0) and reveals relative frequencies. Let's isolate the top 3 flight destinations and view where they depart from:
 
 **What is the proportional share of departures to the top three destinations across each of the NYC airports?**
@@ -237,11 +255,28 @@ mpg |>
 
 ## 8. Grouped Mutations & The Rank Trap
 
-While `summarize()` collapses rows to compute a single statistic, **`mutate()`** can also be used with `group_by()`. When you run a grouped mutation:
-1. The aggregate functions (like `mean()`) are evaluated *inside each group subgroup*.
-2. The outputs are mapped back to every row, maintaining the table's original height.
+While `summarize()` collapses rows to compute a single statistic, **`mutate()`** can also be used with `group_by()`. Compare the two behaviors:
 
-Let's explore this using Ann Arbor, MI daily temperature data (`aatemp`):
+| Pattern | Rows Returned | What Happens to Group Metrics | Grouping After Operation |
+| :--- | :--- | :--- | :--- |
+| `group_by(...) \|> summarize(...)` | One row **per group** | Collapses values into summary scalars | Drops the rightmost grouping variable (use `.groups = "drop"`) |
+| `group_by(...) \|> mutate(...)` | **All original rows** preserved | Repeats/applies group statistic on each row | Stays grouped until you call `ungroup()` |
+
+When you run a grouped mutation:
+1. Aggregate functions (like `mean()`) are evaluated *inside each subgroup*.
+2. Outputs are mapped back to every row, maintaining the table's original height.
+
+Let's load daily weather observations for Ann Arbor, MI (`aatemp`) using `lubridate` to explore grouped mutations and ranking:
+
+```r
+library(tidyverse)
+library(lubridate)
+
+aatemp <- read_csv(
+  "https://raw.githubusercontent.com/jravi123/datasets/refs/heads/main/datasets/aatemp.csv",
+  show_col_types = FALSE
+)
+```
 
 ### A. Centering Temperatures: Global vs. Seasonal
 If we want to understand temperature anomalies, we can "center" temperatures by subtracting the average:
@@ -367,7 +402,7 @@ get_length <- function(column_vector) {
 # Apply get_length to all character columns, prefixing new columns with 'length_'
 storms |>
   mutate(across(where(is.character), get_length, .names = "length_{col}")) |>
-  select(name, status, length_name, length_status) |>
+  select(name, status, starts_with("length_")) |>
   head(3)
 ```
 
@@ -438,7 +473,7 @@ flights |>
 
 ## Hands-on Exercises
 
-### Exercise 1: Fuel Performance by Engine Size
+### Exercise 1: Fuel Performance by Engine Size (Warmup)
 **How do physical engine size and average highway fuel efficiency scale as the number of cylinders in a vehicle's engine increases, and how many models fall into each category?**
 
 *Analytical Guidance*:
@@ -470,36 +505,7 @@ mpg |>
 
 ---
 
-### Exercise 2: Multi-Column Summary
-**What are the peak city and highway fuel efficiency boundaries achieved by any single vehicle model within each automotive manufacturer's lineup?**
-
-*Analytical Guidance*:
-Investigate the highest possible performance bounds for both city and highway fuel efficiency separately across all manufacturers in the `mpg` dataset. Your analysis should:
-1. Partition the observations by manufacturer.
-2. Simultaneously evaluate and extract the maximum achieved city and highway mileage for each brand.
-3. Present the first 6 records of the resulting ranking.
-
-```r
-# Write your code below and click Run Code
-```
-
-<details>
-<summary>Click to view Answer</summary>
-
-```r
-library(tidyverse)
-
-mpg |>
-  group_by(manufacturer) |>
-  summarize(across(c(cty, hwy), max)) |>
-  ungroup() |>
-  head()
-```
-</details>
-
----
-
-### Exercise 3: Highest Highway Efficiency Manufacturer
+### Exercise 2: Highest Highway Efficiency Manufacturer (Basic)
 **Which vehicle manufacturer achieves the highest average highway fuel efficiency across their entire fleet, and how do all brands rank relative to one another?**
 
 *Analytical Guidance*:
@@ -522,5 +528,101 @@ mpg |>
   group_by(manufacturer) |>
   summarize(mean_hwy = mean(hwy)) |>
   arrange(desc(mean_hwy))
+```
+</details>
+
+---
+
+### Exercise 3: Multi-Column Summary with `across()` (Applied)
+**What are the peak city and highway fuel efficiency boundaries achieved by any single vehicle model within each automotive manufacturer's lineup?**
+
+*Analytical Guidance*:
+Investigate the highest possible performance bounds for both city and highway fuel efficiency separately across all manufacturers in the `mpg` dataset. Your analysis should:
+1. Partition the observations by manufacturer.
+2. Simultaneously evaluate and extract the maximum achieved city and highway mileage for each brand using `across()`.
+3. Present the first 6 records of the resulting ranking.
+
+```r
+# Write your code below and click Run Code
+```
+
+<details>
+<summary>Click to view Answer</summary>
+
+```r
+library(tidyverse)
+
+mpg |>
+  group_by(manufacturer) |>
+  summarize(across(c(cty, hwy), max)) |>
+  ungroup() |>
+  head()
+```
+</details>
+
+---
+
+### Exercise 4: Carrier Delay Proportions on `nycflights13` (Intermediate)
+**Among major airlines (at least 1,000 non-missing departures in 2013), which 5 carriers had the highest percentage of departures delayed more than 15 minutes?**
+
+*Analytical Guidance*:
+Use `flights` from `nycflights13` with boolean aggregations:
+1. Filter out missing departure delays (`!is.na(dep_delay)`).
+2. Group by `carrier` and summarize `total_flights = n()`, `delayed_15m = sum(dep_delay > 15)`, and `pct_delayed = round(mean(dep_delay > 15) * 100, 1)` with `.groups = "drop"`.
+3. Filter to major carriers (`total_flights >= 1000`) and extract the top 5 using `slice_max(pct_delayed, n = 5, with_ties = FALSE)`.
+
+```r
+# Write your code below and click Run Code
+```
+
+<details>
+<summary>Click to view Answer</summary>
+
+```r
+library(nycflights13)
+library(tidyverse)
+
+flights |>
+  filter(!is.na(dep_delay)) |>
+  group_by(carrier) |>
+  summarize(
+    total_flights = n(),
+    delayed_15m = sum(dep_delay > 15),
+    pct_delayed = round(mean(dep_delay > 15) * 100, 1),
+    .groups = "drop"
+  ) |>
+  filter(total_flights >= 1000) |>
+  slice_max(pct_delayed, n = 5, with_ties = FALSE)
+```
+</details>
+
+---
+
+### Exercise 5: Within-Class Centering & Global Ranking (Challenge)
+**Which specific cars in `mpg` outperform their own vehicle class average highway MPG by the largest margin, and what is their overall global rank?**
+
+*Analytical Guidance*:
+Avoid the Rank Trap by combining grouped `mutate()` with `ungroup()`:
+1. Group `mpg` by `class` and use `mutate(hwy_vs_class = round(hwy - mean(hwy), 1))` to measure how many MPG each car beats its class average by.
+2. Call `ungroup()` so the next ranking step evaluates globally across all 234 cars rather than resetting inside each class.
+3. Add `global_rank = min_rank(desc(hwy_vs_class))`, then use `slice_max(hwy_vs_class, n = 5, with_ties = FALSE)` and `select(manufacturer, model, class, hwy, hwy_vs_class, global_rank)` to inspect the top 5 outperformers.
+
+```r
+# Write your code below and click Run Code
+```
+
+<details>
+<summary>Click to view Answer</summary>
+
+```r
+library(tidyverse)
+
+mpg |>
+  group_by(class) |>
+  mutate(hwy_vs_class = round(hwy - mean(hwy), 1)) |>
+  ungroup() |>
+  mutate(global_rank = min_rank(desc(hwy_vs_class))) |>
+  slice_max(hwy_vs_class, n = 5, with_ties = FALSE) |>
+  select(manufacturer, model, class, hwy, hwy_vs_class, global_rank)
 ```
 </details>

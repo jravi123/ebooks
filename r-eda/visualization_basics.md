@@ -23,6 +23,17 @@ The Grammar of Graphics is a systematic way of building charts layer-by-layer. A
 6. **Facets**: Breaking a single plot into multiple side-by-side subplots.
 7. **Themes**: Text, labels, background colors, and style properties.
 
+| Layer | `ggplot2` Syntax | Role in Building the Chart |
+| :--- | :--- | :--- |
+| **Data** | `ggplot(data = mpg)` | Supplies the table of columns and rows to visualize |
+| **Aesthetics** | `aes(x = displ, y = hwy, color = class)` | Maps data columns to visual properties |
+| **Geometries** | `geom_point()`, `geom_boxplot()`, `geom_bar()` | Draws the visual marks on the canvas |
+| **Statistics** | `stat_summary()`, `stat_smooth()` | Computes summaries (counts, means, trend lines) before drawing |
+| **Scales** | `scale_fill_viridis_c()` | Controls axis breaks, ranges, and color palettes |
+| **Coordinates** | `coord_flip()`, `coord_polar()` | Defines how coordinates map onto the 2D plane |
+| **Facets** | `facet_wrap()`, `facet_grid()` | Splits a plot into multiple small-multiple panels |
+| **Themes** | `theme_minimal()`, `theme(...)` | Styles titles, grid lines, fonts, and legends |
+
 ---
 
 ## 2. Creating Your First ggplot: Scatter Plots
@@ -79,6 +90,7 @@ In R, there are two main pipe operators you will encounter in data science code:
 | **Syntax** | `\|>` | `%>%` |
 | **Requirements** | R version 4.1 or higher | Must load `library(tidyverse)` |
 | **Placeholders** | Uses `_` (e.g., `x \|> f(y, _)` in R 4.2+) | Uses `.` (e.g., `x %>% f(y, .)` ) |
+| **No-Parentheses Calls** | `c(1:5) \|> mean` fails (`mean()` required) | `c(1:5) %>% mean` works without `()` |
 | **Performance** | Faster (evaluated at compile-time) | Slightly slower (evaluated at runtime) |
 
 #### Piping to Other Argument Positions (Placeholders)
@@ -139,8 +151,22 @@ ggplot(mpg, aes(x = displ, y = hwy, color = factor(cyl))) +
   geom_point()
 ```
 
+### Expressions Inside `aes()`
+You do not have to map only raw column names inside `aes()`: you can also pass logical or mathematical expressions directly (such as `year > 2000`):
+
+```r
+# Map point shape to whether a car model year is after 2000
+ggplot(data = mpg, aes(x = displ, y = hwy, shape = year > 2000)) +
+  geom_point()
+```
+
 ### Global Aesthetics vs. Constant Overrides
-If you want to apply a style to **all** points (e.g., making all dots green and larger), pass these style parameters **outside** of the `aes()` parentheses directly inside the `geom` function:
+If you want to apply a fixed style to **all** points (for example, making every dot dark green and larger), pass those parameters **outside** `aes()` directly inside the `geom_*()` function:
+
+| Approach | Where It Goes | Example | Effect on the Plot |
+| :--- | :--- | :--- | :--- |
+| **Aesthetic Mapping** | Inside `aes(...)` | `aes(color = class)` | Varies color by data values and adds a legend |
+| **Constant Override** | Outside `aes(...)` | `geom_point(color = "darkgreen", size = 3)` | Applies one fixed color/size to every point |
 
 **What is the general distribution of engine size and highway fuel efficiency across all vehicles when displayed with uniform, high-contrast markers?**
 ```r
@@ -381,38 +407,38 @@ ggplot(mpg, aes(x = displ, y = hwy)) +
 * **The `geom_line()` Trap**: Even though `geom_line()` automatically sorts your data from left to right along the x-axis, there are **multiple overlapping y-values** for a single x-coordinate (e.g., several cars have `2.0`L engine size). This forces R to draw rapid vertical segments up and down between all overlapping points before moving to the next step, resulting in a wildly jagged vertical **"cage"** of lines.
 * **The `geom_path()` Trap**: Unlike `geom_line()`, `geom_path()` **does not sort** your data along the x-axis at all. Instead, it connects the points in their exact **row order of appearance** in the dataset. Because the `mpg` dataset is not sorted by engine size, `geom_path()` draws lines that jump forward, backward, up, and down, criss-crossing the plot space to create a chaotic, unreadable **"spaghetti loop"** pattern.
 * **The Fix**: Use a scatter plot (`geom_point()`) with random jittering to handle overplotting, and overlay an adaptive trend curve (`geom_smooth()`):
-  ```r
-  **Analyst Question (The Fix): How do we correctly visualize the trend of engine size vs. highway mileage while resolving overplotting and jagged lines?**
-  ```r
-  # CORRECT DIAGRAM: Scatter plot + smoothed trend line
-  ggplot(mpg, aes(x = displ, y = hwy)) +
-    geom_point(position = "jitter", alpha = 0.5) +
-    geom_smooth()
-  ```
+
+**Analyst Question (The Fix): How do we correctly visualize the trend of engine size vs. highway mileage while resolving overplotting and jagged lines?**
+```r
+# CORRECT DIAGRAM: Scatter plot + smoothed trend line
+ggplot(mpg, aes(x = displ, y = hwy)) +
+  geom_point(position = "jitter", alpha = 0.5) +
+  geom_smooth()
+```
 
 ### B. Uncovering Simpson's Paradox: Confounding Variables
 **Simpson's Paradox** is a classic statistical phenomenon where a trend observed in an aggregated dataset **reverses** or disappears when the data is split into sub-groups. This is caused by omitting a critical confounding variable from your mapping.
 
 * **The Misleading Diagram (Ignoring the Confounder)**:
   If we plot sepal width vs sepal length in R's built-in `iris` dataset, the aggregate trend line appears flat or slightly downward:
-  ```r
-  **What does the overall aggregate relationship look like between sepal width and length across all iris flowers?**
-  ```r
-  # Misleading: Suggests sepal width and length have no relation or are negatively related
-  ggplot(iris, aes(x = Sepal.Width, y = Sepal.Length)) +
-    geom_point() +
-    geom_smooth(method = "lm", se = FALSE)
-  ```
+
+**What does the overall aggregate relationship look like between sepal width and length across all iris flowers?**
+```r
+# Misleading: Suggests sepal width and length have no relation or are negatively related
+ggplot(iris, aes(x = Sepal.Width, y = Sepal.Length)) +
+  geom_point() +
+  geom_smooth(method = "lm", se = FALSE)
+```
 * **The Correct Diagram (Revealing the Truth)**:
   If we map `Species` to color, we uncover a stunning truth: within *every single species* (Setosa, Versicolor, and Virginica), there is actually a strong **positive** linear relationship!
-  ```r
-  **How does the relationship between sepal width and length change when analyzed within each distinct iris species?**
-  ```r
-  # Honest: Mapping the confounding variable (Species) reveals the true positive slopes
-  ggplot(iris, aes(x = Sepal.Width, y = Sepal.Length, color = Species)) +
-    geom_point() +
-    geom_smooth(method = "lm", se = FALSE)
-  ```
+
+**How does the relationship between sepal width and length change when analyzed within each distinct iris species?**
+```r
+# Honest: Mapping the confounding variable (Species) reveals the true positive slopes
+ggplot(iris, aes(x = Sepal.Width, y = Sepal.Length, color = Species)) +
+  geom_point() +
+  geom_smooth(method = "lm", se = FALSE)
+```
 
 ### C. Diagnosing Heteroscedasticity (Spread & Variances)
 **Heteroscedasticity** refers to non-constant variance (spread) of a continuous variable across different levels of a categorical variable. This is a critical diagnostic because standard parametric tests (like ANOVA or linear regression) assume constant variance (**homoscedasticity**).
@@ -478,8 +504,13 @@ ggplot(mpg, aes(x = displ, y = hwy, color = factor(cyl))) +
   geom_point(size = 3, alpha = 0.7) +
   labs(title = "Engine Size vs. Highway Mileage")
 ```
-# 2. Save the plot to a high-resolution file:
+
+To save the plot to your local computer in RStudio (remember that browser environments cannot download files directly from `ggsave()`), run `ggsave()` right after drawing the plot:
+
+```r-norun
+# 2. Save the plot to a high-resolution file locally in RStudio:
 ggsave("engine_vs_mileage.png")
+```
 
 ### Advanced Export Parameters
 To ensure your plots are printed flawlessly without clipping or pixelation, you should specify the dimensions and resolution explicitly:
@@ -488,8 +519,8 @@ To ensure your plots are printed flawlessly without clipping or pixelation, you 
 * **Dimensions**: Control size using `width` and `height`, and specify units using `units = "in"` (inches), `"cm"`, or `"mm"`.
 * **Resolution (DPI)**: Set print-ready pixel resolution using the `dpi` parameter (use `300` for publication-grade print quality, and `72` or `150` for web display).
 
-```r
-# Export a precise 8x6 inch publication-grade PDF plot:
+```r-norun
+# Export a precise 8x6 inch publication-grade PDF plot locally in RStudio:
 ggsave(
   filename = "mileage_report.pdf",
   width = 8,
@@ -504,7 +535,7 @@ ggsave(
 
 ## Hands-on Exercises
 
-### Exercise 1: Fuel Economy Exploration
+### Exercise 1: Fuel Economy Exploration (Warmup)
 **How do city and highway fuel efficiency behave relative to each other, and how does drivetrain configuration (front-wheel, rear-wheel, 4WD) explain any visible clusters?**
 
 *Analytical Guidance*:
@@ -530,7 +561,7 @@ ggplot(mpg, aes(x = cty, y = hwy, color = drv)) +
 
 ---
 
-### Exercise 2: Comparing Distributions
+### Exercise 2: Comparing Distributions (Basic)
 **What are the differences in highway mileage distributions across the three drivetrain categories, and where do their respective median values lie relative to their spreads?**
 
 *Analytical Guidance*:
@@ -556,7 +587,7 @@ ggplot(mpg, aes(x = drv, y = hwy, fill = drv)) +
 
 ---
 
-### Exercise 3: Untangling the Jagged Line
+### Exercise 3: Untangling the Jagged Line (Applied)
 **What is the true underlying trend between engine size and highway mileage, and how can we represent it cleanly without chronological sequencing noise?**
 
 *Analytical Guidance*:
@@ -582,7 +613,7 @@ ggplot(mpg, aes(x = displ, y = hwy)) +
 
 ---
 
-### Exercise 4: Uncovering Simpson's Paradox
+### Exercise 4: Uncovering Simpson's Paradox (Intermediate)
 **What is the true relationship between sepal width and sepal length in the iris dataset, and why does aggregating all species together lead to a misleading conclusion?**
 
 *Analytical Guidance*:
@@ -608,7 +639,7 @@ ggplot(iris, aes(x = Sepal.Width, y = Sepal.Length, color = Species)) +
 
 ---
 
-### Exercise 5: Plotting Logarithmic Brain Scaling
+### Exercise 5: Plotting Logarithmic Brain Scaling (Challenge)
 **What is the constant-ratio scaling relationship between mammalian body weight and brain weight, and how can we linearize data that spans multiple orders of magnitude?**
 
 *Analytical Guidance*:

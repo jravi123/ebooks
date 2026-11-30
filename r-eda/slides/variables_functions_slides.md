@@ -354,7 +354,7 @@ output <- function_name(argument1, argument2)
 You can pass arguments by **position** (order matters) or by **keyword/name** (order doesn't matter):
 
 ```r-12
-# Positional arguments: x is 10, digits is 2
+# Positional arguments: x is 3.14159, digits is 2
 round(3.14159, 2)     # Output: 3.14
 
 # Named arguments: order can be changed safely!
@@ -559,11 +559,11 @@ R evaluates expressions from left to right and stops as soon as the final result
 * **`||` stops at the first `TRUE`**: Skips evaluating the right side.
 
 ```r-37
-x <- 0
+x <- NULL
 
 # This is safe because !is.null(x) evaluates to FALSE.
 # R "short-circuits" and never evaluates x > 0
-if (!is.null(x) && 10 / x) {
+if (!is.null(x) && x > 0) {
   print("x is a positive number")
 }
 ```
@@ -652,7 +652,7 @@ Note, however that R resolves function name conflicts by prioritizing the packag
 ```r-23
 # Call filter function directly from the dplyr package namespace safely
 library(tidyverse)
-audi_records <- dplyr::filter(mpg, manufacturer > 'audi')
+audi_records <- dplyr::filter(mpg, manufacturer == 'audi')
 audi_records
 ```
 

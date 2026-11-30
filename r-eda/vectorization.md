@@ -2,9 +2,21 @@
 
 ## Why Learn Functional Iteration and Vectorization?
 
-Traditional loops are essential for low-level algorithms, but writing them in R is often slow, verbose, and error-prone. R's primary strength is **Vectorization**—the ability to perform operations across entire vectors in a single step without writing explicit loops. 
+Traditional loops are essential for low-level algorithms, but writing them in R is often slow, verbose, and error-prone. R's primary strength is **Vectorization**: the ability to perform operations across entire vectors in a single step without writing explicit loops.
 
 For complex data structures (like lists, data frame columns, or nested tables), the tidyverse provides the **`purrr`** package. `purrr`'s **`map()`** family of functions provides a highly readable, type-safe, and robust alternative to writing loops.
+
+### `purrr` Functional Iteration Reference
+
+| Function Family | Return Type | Typical Use Case |
+| :--- | :--- | :--- |
+| **`map(.x, .f)`** | Always returns a `list` | Inspecting heterogeneous results (models, summaries) |
+| **`map_dbl()` / `map_int()` / `map_chr()` / `map_lgl()`** | Atomic vector of that exact type | Extracting scalars cleanly without list flattening |
+| **`map2(.x, .y, .f)`** & **`map2_*()`** | List or typed atomic vector | Iterating over two inputs in parallel (e.g. `map2_chr()`) |
+| **`map_dfr()`** / **`imap_dfr()`** | Row-bound `tibble` | Combining per-group tables (with index/name `.y` in `imap`) |
+| **`keep()`** / **`discard()`** | Filtered list or vector | Selecting or dropping elements matching a predicate |
+| **`reduce()`** / **`accumulate()`** | Single scalar or running vector | Compounding products, sums, or iterative merges |
+| **`safely()`** | Wrapper returning `list(result, error)` | Running long batch jobs without crashing on one bad element |
 
 ---
 
@@ -58,7 +70,7 @@ r_pois_norm <- function(n, mu = 0, sd = 1) {
     # Generate random sample size between 8 and 10
     n_i <- sample(8:10, 1)
     rnorm(n_i, mu, sd)
-  })
+  }, simplify = FALSE)
 }
 
 samples <- r_pois_norm(3)
@@ -100,7 +112,10 @@ Because `map()` always returns a list, you often need to flatten the output to a
 ```r
 # Return a standard double vector directly
 max_magnitudes <- map_dbl(samples, ~ max(abs(.x)))
-print(max_magnitudes) # c(1.42, 2.11, 0.98)
+print(max_magnitudes)
+
+# Return a character vector of column classes across mpg
+map_chr(mpg, ~ class(.x)[1])
 ```
 
 ---
@@ -120,8 +135,8 @@ map_dbl(samples_missing, mean, na.rm = TRUE)
 
 ## Part 3: Advanced Mapping Operations
 
-### A. Parallel Mapping: `map2()`
-To map over two vectors or lists in parallel, use **`map2()`**:
+### A. Parallel Mapping: `map2()` and `map2_*()`
+To map over two vectors or lists in parallel, use **`map2()`** (returns a list) or typed variants **`map2_chr()`**, **`map2_dbl()`**, **`map2_int()`**, and **`map2_lgl()`**:
 
 ```r
 # Generate secondary outcomes in parallel
@@ -204,17 +219,15 @@ print(outputs[[3]]) # result is NULL, error contains diagnostic message
 
 ## Hands-on Exercises
 
-### Exercise 1: Extracting First Words from Text Arrays
-**How can we parse a list of categorical fruit labels in parallel to extract only their first words, handling single-word categories gracefully?**
+### Exercise 1 (Warmup): Vectorized Bulk Discounts & Tax Calculation
+**How can we perform price-times-quantity math, apply a conditional threshold discount, and add sales tax across an entire order array without writing a `for` loop?**
 
 *Analytical Guidance*:
-Process parallel text arrays. Your analysis should:
-1. Identify the position of the first space inside `stringr::fruit` using:
-   `first_space <- str_locate(stringr::fruit, " ")[, 1]`.
-2. Write a custom parsing function `get_first_word <- function(text, space_idx)` that:
-   * Returns the entire text string if `space_idx` is `NA` (the fruit name is a single word).
-   * Otherwise, extracts the text from character `1` to `space_idx - 1` using `str_sub()`.
-3. Use `map2()` and `flatten_chr()` to extract the first word of all items, printing the head of the resulting vector.
+Use element-wise arithmetic and vectorized `if_else()`:
+1. Define `prices <- c(25, 60, 120, 15, 200)` and `qty <- c(3, 1, 2, 5, 1)`.
+2. Compute `subtotals <- prices * qty`.
+3. Apply a 10% discount (`* 0.9`) to items where `subtotals >= 100` using `if_else()`, then multiply by `1.06` to include 6% sales tax.
+4. Print a clean summary tibble of `prices`, `qty`, `subtotals`, and `final_totals`.
 
 ```r
 # Write your code below and click Run Code
@@ -225,38 +238,33 @@ Process parallel text arrays. Your analysis should:
 
 ```r
 library(tidyverse)
-library(purrr)
 
-# Find first space indices
-first_space <- str_locate(stringr::fruit, " ")[, 1]
+prices <- c(25, 60, 120, 15, 200)
+qty    <- c(3, 1, 2, 5, 1)
 
-# Define extraction logic
-get_first_word <- function(text, space_idx) {
-  if (is.na(space_idx)) {
-    return(text)
-  }
-  return(str_sub(text, start = 1, end = space_idx - 1))
-}
+subtotals <- prices * qty
+discounted <- if_else(subtotals >= 100, subtotals * 0.9, subtotals)
+final_totals <- discounted * 1.06
 
-# Map over lists in parallel
-first_words <- map2(stringr::fruit, first_space, get_first_word) |> 
-  flatten_chr()
-
-# Display results
-print(head(first_words, 15))
+tibble(
+  price = prices,
+  qty = qty,
+  subtotal = subtotals,
+  final_total = round(final_totals, 2)
+)
 ```
 </details>
 
 ---
 
-### Exercise 2: Column-wise DataFrame Summarizations
-**How can we iterate across the columns of a dataset in parallel to extract unified descriptive statistics for every column without hardcoding names?**
+### Exercise 2 (Basic): Column-Wise DataFrame Inspection (`map`, `map_chr` & `map_int`)
+**How can we iterate across the columns of a dataset to extract unified descriptive statistics, column types, and distinct counts without hardcoding column names?**
 
 *Analytical Guidance*:
-Generate column summaries. Your analysis should:
-1. Load the `nycflights13` package and isolate the `flights` table.
-2. Write a `map()` expression that applies the standard **`summary()`** function across every column of the dataframe.
-3. Print the resulting list on the console.
+Generate column summaries across built-in datasets:
+1. Load `library(tidyverse)` and `library(nycflights13)`.
+2. Use `map(flights, summary)` to generate a summary list across every column of `flights`, and print the first 3 elements.
+3. Use `map_chr(mpg, ~ class(.x)[1])` and `map_int(mpg, n_distinct)` to inspect column types and unique category counts in `mpg`.
 
 ```r
 # Write your code below and click Run Code
@@ -269,10 +277,135 @@ Generate column summaries. Your analysis should:
 library(tidyverse)
 library(nycflights13)
 
-# Map summary function across all columns
-column_summaries <- map(flights, ~ summary(.x))
-
-# Print first 3 columns as an example
+# Map summary function across all columns of flights
+column_summaries <- map(flights, summary)
 print(column_summaries[1:3])
+
+# Typed summaries across mpg columns
+print(map_chr(mpg, ~ class(.x)[1]))
+print(map_int(mpg, n_distinct))
+```
+</details>
+
+---
+
+### Exercise 3 (Applied): Extracting First Words in Parallel with `map2_chr()`
+**How can we parse a list of categorical fruit labels in parallel to extract only their first words, handling single-word categories gracefully?**
+
+*Analytical Guidance*:
+Process parallel text arrays. Your analysis should:
+1. Identify the position of the first space inside `stringr::fruit` using:
+   `first_space <- str_locate(stringr::fruit, " ")[, 1]`.
+2. Write a custom parsing function `get_first_word <- function(text, space_idx)` that:
+   * Returns the entire text string if `space_idx` is `NA` (the fruit name is a single word).
+   * Otherwise, extracts the text from character `1` to `space_idx - 1` using `str_sub()`.
+3. Use type-safe **`map2_chr()`** directly to extract a character vector of first words, printing the first 15 results.
+
+```r
+# Write your code below and click Run Code
+```
+
+<details>
+<summary>Click to view Answer</summary>
+
+```r
+library(tidyverse)
+
+# Find first space indices
+first_space <- str_locate(stringr::fruit, " ")[, 1]
+
+# Define extraction logic
+get_first_word <- function(text, space_idx) {
+  if (is.na(space_idx)) {
+    return(text)
+  }
+  return(str_sub(text, start = 1, end = space_idx - 1))
+}
+
+# Map over lists in parallel returning a character vector directly
+first_words <- map2_chr(stringr::fruit, first_space, get_first_word)
+
+# Display results
+print(head(first_words, 15))
+```
+</details>
+
+---
+
+### Exercise 4 (Intermediate): Predicate Filtering & Portfolio Accumulation (`keep`, `reduce`, `accumulate`)
+**How can we compute compounded portfolio balances month-by-month with `accumulate()` and `reduce()`, and filter list samples cleanly using `keep()`?**
+
+*Analytical Guidance*:
+Replace accumulator loops and manual list filtering:
+1. Given `growth <- c(1.03, 0.98, 1.05, 1.02, 0.99, 1.04)`, use `reduce(growth, `*`)` to compute the overall 6-month growth multiplier, and multiply `1000 * accumulate(growth, `*`)` to track month-end balances on a `$1,000` investment.
+2. Given `batches <- list(a = c(12, 15, 14), b = c(9, 11), c = c(20, 22, 19, 25))`, use `keep()` to retain only batches with at least 3 observations (`~ length(.x) >= 3`), then calculate the mean of each retained batch with `map_dbl()`.
+
+```r
+# Write your code below and click Run Code
+```
+
+<details>
+<summary>Click to view Answer</summary>
+
+```r
+library(tidyverse)
+
+growth <- c(1.03, 0.98, 1.05, 1.02, 0.99, 1.04)
+
+total_multiplier <- reduce(growth, `*`)
+monthly_balances <- 1000 * accumulate(growth, `*`)
+
+cat("Total 6-month multiplier:", round(total_multiplier, 4), "\n")
+print(round(monthly_balances, 2))
+
+batches <- list(a = c(12, 15, 14), b = c(9, 11), c = c(20, 22, 19, 25))
+batches |>
+  keep(~ length(.x) >= 3) |>
+  map_dbl(mean)
+```
+</details>
+
+---
+
+### Exercise 5 (Challenge): Fault-Tolerant Batch Summaries with `safely()` & `imap_dfr()`
+**How can we process a batch of regional datasets without crashing on corrupt text entries, inspect captured errors, and combine valid numeric regions into a tidy summary table?**
+
+*Analytical Guidance*:
+Combine error capture, predicate filtering, and indexed row binding:
+1. Start with `regions <- list(North = c(10, 14, 18), South = c("bad_data"), East = c(22, 25, 19, 24))`.
+2. Wrap `mean` in `safely()` and apply it across `regions` with `map()` to inspect why `"South"` failed without stopping execution.
+3. Use `keep(regions, is.numeric)` to retain valid numeric vectors, and bind a tidy summary tibble (`region`, `n`, `mean_val`, `sd_val`) using `imap_dfr()`.
+
+```r
+# Write your code below and click Run Code
+```
+
+<details>
+<summary>Click to view Answer</summary>
+
+```r
+library(tidyverse)
+
+regions <- list(
+  North = c(10, 14, 18),
+  South = c("bad_data"),
+  East = c(22, 25, 19, 24)
+)
+
+# 1. Fault-tolerant execution capturing the error in South
+safe_means <- map(regions, safely(mean))
+print(safe_means$South)
+
+# 2. Keep numeric regions and build a tidy regional summary tibble
+clean_summary <- regions |>
+  keep(is.numeric) |>
+  imap_dfr(~ tibble(
+    region = .y,
+    n = length(.x),
+    mean_val = mean(.x),
+    sd_val = sd(.x)
+  ))
+
+print(clean_summary)
 ```
 </details>

@@ -85,7 +85,7 @@ $$f(x) = a_0 + a_1 x$$
 
 * Within this single model class, varying the **parameters** (intercept $a_0$ and slope $a_1$) produces infinitely many **candidate models** (individual lines). *(In ML notation, this is often written $y = wx + b$, with slope $w = a_1 = \Delta y / \Delta x$ and intercept $b = a_0$.)*
 
-![Anatomy of a Simple Linear Regression Line](/assets/ebooks/ai-ml/linear_relation.png)
+![Anatomy of a Simple Linear Regression Line](../images/linear_relation.png)
 
 ---
 
@@ -108,7 +108,7 @@ Beyond estimating parameters *within* a single model class, we face a broader st
 * Choosing an appropriate **model class** is called **model selection**, which is distinct from **model fitting** (tuning parameters inside an already-chosen class).
 * Model selection balances **interpretability**, **predictiveness**, and **simplicity** ("all models are wrong, but some are useful"). When the true pattern is curved, even the best-fitting straight line performs poorly:
 
-![Non-Linear Relationship Where a Linear Model Class Fits Poorly](/assets/ebooks/ai-ml/nonlinear_relation.png)
+![Non-Linear Relationship Where a Linear Model Class Fits Poorly](../images/nonlinear_relation.png)
 
 ---
 
@@ -193,7 +193,7 @@ Over all possible candidate lines $(a_0, a_1)$ in our linear model class, the es
 
 $$\text{SSe} = \sum_{i=1}^{n} \big[ \underbrace{y_i}_{\text{observed}} - \underbrace{(\hat{a}_0 + \hat{a}_1 x_i)}_{\text{predicted}} \big]^2$$
 
-![Visualizing Ordinary Least Squares (OLS)](/assets/ebooks/ai-ml/ols_visual.png)
+![Visualizing Ordinary Least Squares (OLS)](../images/ols_visual.png)
 
 ---
 
@@ -371,7 +371,7 @@ sim1 |>
 
 Our first real-world regression dataset comes from the textbook's CPU DB processor database (`all-data.csv`), which records computer processors and their performance-related engineering metrics.
 
-<img src="https://raw.githubusercontent.com/jravi123/ebooks/main/r-eda/images/cpu.jpeg" alt="CPU processor chip" width="550" style="max-width: 100%; height: auto;" />
+<img src="../images/cpu.jpeg" alt="CPU processor chip" width="550" style="max-width: 100%; height: auto;" />
 
 * **`int00.dat`** contains all processors with benchmark results for the **SPEC Integer 2000 (`Int2000`)** benchmark suite.
 * **`fp00.dat`** contains processors tested on the **Floating-Point 2000 (`Fp2000`)** benchmarks.
@@ -433,7 +433,7 @@ ggplot(int00.dat, aes(x = clock, y = perf)) +
 
 While performance rises with clock speed, vertical spread widens into a **funnel shape** at higher MHz. Linear regression assumes **homoscedasticity** (constant error variance across $x$); widening variance like this is called **heteroscedasticity**:
 
-![Heteroscedasticity: Variance Increases with X](/assets/ebooks/ai-ml/heteroscedasticity.png)
+![Heteroscedasticity: Variance Increases with X](../images/heteroscedasticity.png)
 
 ---
 

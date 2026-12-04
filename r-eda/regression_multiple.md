@@ -47,9 +47,9 @@ int00.dat <- extract_data("Int2000")
 
 ## Why Learn Multiple Linear Regression?
 
-In real-world data science, a single predictor variable rarely tells the complete story. To make robust business and analytical decisions, we must model relationships that involve multiple predictors simultaneously. For example:
-* A processor's performance is determined not just by its clock frequency, but also by its core count, thread density, fabrication architecture, and cache capacity.
-* A diamond's price is influenced by its carat weight, but also by its cut quality, color grade, and clarity rating.
+A single predictor variable rarely captures the full picture. To make reliable predictions and decisions, we often need to model several predictors together. For example:
+* A processor's performance depends on its clock frequency, core count, thread count, fabrication architecture, and cache sizes.
+* A diamond's price depends on its carat weight, cut quality, color grade, and clarity rating.
 
 Multiple linear regression expands our mathematical framework to model outcomes as a linear combination of several predictors:
 
@@ -80,7 +80,7 @@ Where each bracketed term represents a binary indicator:
 * **$\{x=d\}$**: Equal to $1$ if the observation belongs to category `d`, and $0$ otherwise.
 
 ### The Reference Level (Baseline)
-Notice that there is no indicator variable for category `a`. This omitted group is called the **Reference Level** or baseline:
+Notice that there is no indicator variable for category `a` (R creates $K - 1 = 3$ dummy columns for $K = 4$ categories). Because every row belongs to one category, $\{x=a\} + \{x=b\} + \{x=c\} + \{x=d\} = 1$, so including $\{x=a\}$ alongside the intercept column of $1$s would cause **perfect multicollinearity** (the *dummy variable trap*). Instead, R omits category `a` as the **Reference Level** or baseline:
 * When $x = a$, all indicator variables are $0$.
 * Therefore, the expected outcome is simply:
 
@@ -94,7 +94,7 @@ Notice that there is no indicator variable for category `a`. This omitted group 
 * The coefficients $a_1, a_2, a_3$ represent the **relative offsets** (differences in means) between that specific group and the reference level.
 
 ### Visualizing Dummy Variables with `model_matrix()`
-We can inspect the exact matrix of numerical columns R creates under the hood using **`model_matrix()`**:
+We can inspect the numerical columns R creates using **`model_matrix()`**:
 
 ```r
 library(tidyverse)
@@ -135,12 +135,10 @@ cpu_cat_model <- lm(perf ~ clock + factor(cores), data = int00.dat)
 summary(cpu_cat_model)
 ```
 
-The resulting model is:
-* $\text{perf} = a_0 + a_1 \cdot \text{clock}$ when $\text{cores} = 1$ (Reference level)
-* $\text{perf} = (a_0 + a_2) + a_1 \cdot \text{clock}$ when $\text{cores} = 2$
-* $\text{perf} = (a_0 + a_3) + a_1 \cdot \text{clock}$ when $\text{cores} = 4$
-
-This fits **three parallel regression lines** with identical slopes but shifted intercepts.
+The resulting model fits **three parallel regression lines** with identical `clock` slope ($\hat{a}_1 = +0.460$) and shifted intercepts:
+* $\text{perf} = a_0 + a_1 \cdot \text{clock}$ when $\text{cores} = 1$ (baseline intercept $\hat{a}_0 = +113.4$)
+* $\text{perf} = (a_0 + a_2) + a_1 \cdot \text{clock}$ when $\text{cores} = 2$ (shifted upward by $\hat{a}_2 = +493.3$)
+* $\text{perf} = (a_0 + a_3) + a_1 \cdot \text{clock}$ when $\text{cores} = 4$ (shifted upward by $\hat{a}_3 = +1185.7$)
 
 ```r
 int00.dat |>
@@ -161,8 +159,8 @@ summary(cpu_cont_model)
 ```
 
 In this case:
-* The slope of `cores` is roughly $+431$.
-* This means that adding one core is modeled to increase performance by exactly $431$ points, regardless of whether we move from 1 to 2 cores, or from 3 to 4 cores.
+* The slope of `cores` is roughly **$+431.2$**.
+* This means that adding one core is modeled to increase performance by a fixed linear step of $431.2$ points, regardless of whether we move from 1 to 2 cores, or from 3 to 4 cores.
 * This forces a constant linear step, whereas the categorical model allows the differences between groups to be non-linear.
 
 | Predictor Treatment | R Formula Syntax | Model Behavior | Best Used When |
@@ -178,22 +176,25 @@ When we have dozens of variables in a dataset, how do we select the best subset?
 
 | Modeling Goal | Predictor Selection Strategy | Primary Pitfall |
 | :--- | :--- | :--- |
-| **Interpretability** | Seek the smallest possible model (parsimony) with strong explanatory power | Dropping a true confounding variable |
+| **Interpretability** | Seek the smallest model that explains the data well | Dropping a true confounding variable |
 | **Predictive Accuracy** | Include more informative predictors and compare adjusted $R^2$ | Overfitting noise or losing rows to missing values (`NA`) |
 
 Always guide variable selection with domain knowledge, rather than relying blindly on automated algorithms.
 
+![Underfitting, Good Fit, and Overfitting](images/over-under-fitting.png)
+
 ### The "Kitchen Sink" Model Failure
-A common mistake is throwing every column into a model (`lm(perf ~ ., data = int00.dat)`). This fails on real-world datasets due to **missingness**:
-* Real datasets contain missing values (`NA`).
-* R automatically drops any row containing even one `NA` in the target formula.
-* In our CPU dataset, several columns are empty for almost every processor, dropping our sample size from $198$ down to just $19$ rows, yielding garbage estimates!
+A common mistake is throwing every column into a model (`lm(perf ~ ., data = int00.dat)`). This fails on `int00.dat` for two reasons:
+* **Severe missingness**: `int00.dat` has $256$ rows, but `L3cache` ($236$ `NA`s) and `TDP` ($186$ `NA`s) are missing for most chips. Because `lm()` drops any row containing an `NA` in any predictor, `perf ~ .` deletes **$253$ rows**, leaving only **$3$ complete rows** (`ALL 3 residuals are 0: no residual degrees of freedom!` and `13 not defined because of singularities`).
+* **Target leakage**: `int00.dat` also contains `nperf`, which is an exact linear rescaling of `perf` ($0$ to $100$), forcing $R^2 = 1$.
 
 ### Applying Stepwise Regression and Domain Knowledge
-To construct a robust model, we start with variables selected based on domain expertise:
-1. Include `clock`, `threads`, `cores`, `transistors`, `dieSize`, `voltage`, `featureSize`, and `channel`.
-2. Ignore irrelevant columns (like Thermal Design Power, `TDP`).
-3. Transform cache features: Computer science reveals that cache miss rates are proportional to the square root of the cache size. So, we include **$\sqrt{\text{L1icache}}$**, **$\sqrt{\text{L1dcache}}$**, and **$\sqrt{\text{L2cache}}$**.
+To build a reliable model, we predict **`nperf`** (performance normalized from $0$ to $100$ so coefficients stay comparable across benchmark suites like `Int2000` and `Int1992`) using variables selected with domain knowledge:
+1. Include `clock`, `threads`, `cores`, `transistors`, `dieSize`, `voltage`, `featureSize`, `channel`, and `FO4delay`.
+2. Exclude irrelevant or mostly missing columns (`TDP` and `L3cache`).
+3. Transform cache features: Computer architecture theory shows that cache miss rates are empirically proportional to the square root of the cache size. So, we include **$\sqrt{\text{L1icache}}$**, **$\sqrt{\text{L1dcache}}$**, and **$\sqrt{\text{L2cache}}$**.
+
+![Backward Feature Elimination Loop](images/rfe_process.png)
 
 Let's fit the full domain model:
 
@@ -207,17 +208,21 @@ summary(cpu_full_model)
 
 ### The Pruning Cycle
 Our goal is to iteratively remove insignificant predictors:
-1. Identify the predictor with the highest insignificant p-value ($> 0.05$). For example, `FO4delay` has a p-value of $0.99$.
+1. Identify the predictor with the highest insignificant p-value ($> 0.05$). Here, `FO4delay` has a p-value of $0.991$.
 2. Drop this predictor using the R helper function **`update()`**, re-fit, and inspect the summary:
 
 ```r
-# Drop FO4delay
+# Drop FO4delay, then prune featureSize, transistors, and dieSize
 cpu_model_2 <- update(cpu_full_model, . ~ . - FO4delay, data = int00.dat)
-summary(cpu_model_2)
+cpu_model_3 <- update(cpu_model_2, . ~ . - featureSize - transistors - dieSize, data = int00.dat)
+summary(cpu_model_3)
+
+# Complete backward elimination by dropping remaining insignificant terms (threads, cores)
+cpu_model_final <- update(cpu_model_3, . ~ . - threads - cores, data = int00.dat)
+summary(cpu_model_final)
 ```
 
-3. Repeat this process: identify and drop the next insignificant column (e.g., `featureSize`, `transistors`, and `dieSize`).
-4. **The Missingness Reward**: Along the way, notice that as we eliminate columns prone to missingness, R can rescue rows formerly dropped due to `NA` values. This increases our sample size, degrees of freedom, and statistical power!
+3. **Effect on Missingness and Fit**: Dropping `featureSize`, `transistors`, and `dieSize` reduces deleted rows from $179$ to **$174$**, raises residual degrees of freedom from $61$ to **$70$**, and increases Adjusted $R^2$ from $0.9566$ to **$0.9591$**. Dropping `threads` ($p = 0.296$) and `cores` ($p = 0.114$) leaves a simpler final model where all $9$ remaining predictors have $p < 0.001$ (`df = 72`, Adjusted $R^2 = 0.9564$).
 
 ### Diagnosing Singularities (`NA` Coefficients)
 What happens if a predictor is completely constant (zero variance, like `cores = 1` across every 1992 CPU in `int92.dat`), or is an exact linear combination of another column? R prints `NA` for that coefficient because it cannot estimate an independent slope:
@@ -233,7 +238,7 @@ summary(lm(y ~ x + constant_col, data = constant_df))
 ## Hands-on Exercises
 
 ### Exercise 1 (Warmup): Verifying Reference Levels & Dummy Offsets on `sim2`
-**How does R's `lm()` encode categorical predictors behind the scenes, and how can we confirm that group means match the regression coefficients?**
+**How does R's `lm()` encode categorical predictors, and how can we confirm that group means match the regression coefficients?**
 
 *Analytical Guidance*:
 Inspect dummy-variable encoding in `modelr::sim2`:
@@ -295,22 +300,22 @@ summary(mpg_multi_model)
 # Drivetrain has three categories: '4' (four-wheel), 'f' (front-wheel), and 'r' (rear-wheel).
 # The Coefficients block displays 'drvf' and 'drvr', meaning '4' is the reference level.
 # The intercept (33.09) is the baseline highway mileage for a 4WD car with zero displacement and cylinders.
-# Holding all else constant, front-wheel drive cars ('drvf') gain ~4.99 MPG on average compared to 4WD.
+# Holding all else constant, front-wheel drive cars ('drvf') gain ~5.04 MPG on average compared to 4WD.
 ```
 </details>
 
 ---
 
 ### Exercise 3 (Applied): Visualizing Multi-variable Predictions
-**How can we visualize the exact regression slopes and categorical offsets computed by our model on a scatter plot?**
+**How can we visualize the exact regression slope and categorical offsets computed by a parallel-lines model on a scatter plot?**
 
 *Analytical Guidance*:
-Plot the multiple regression lines. Your analysis should:
+Plot the parallel multiple regression lines (`hwy ~ displ + drv`). Your analysis should:
 1. Load `library(tidyverse)` and `library(modelr)`.
-2. Fit `mpg_multi_model <- lm(hwy ~ displ + cyl + drv, data = mpg)`.
+2. Fit `mpg_parallel_model <- lm(hwy ~ displ + drv, data = mpg)`. (Excluding `cyl` keeps predicted values on one clean straight line per `drv` level rather than zigzagging across cylinder counts.)
 3. Append predictions to the `mpg` dataset using **`add_predictions()`**.
 4. Plot the raw scatter points of displacement (`displ`) vs. highway mileage (`hwy`), color-coded by drivetrain type (`drv`).
-5. Overlay the model predictions as distinct lines using **`geom_line()`**, map the `y` aesthetic to `pred`, and color-code by `drv`.
+5. Overlay the model predictions as distinct parallel lines using **`geom_line()`**, map the `y` aesthetic to `pred`, and color-code by `drv`.
 
 ```r
 # Write your code below and click Run Code
@@ -323,18 +328,18 @@ Plot the multiple regression lines. Your analysis should:
 library(tidyverse)
 library(modelr)
 
-# Refit model
-mpg_multi_model <- lm(hwy ~ displ + cyl + drv, data = mpg)
+# Fit parallel-lines model (one slope for displ, separate intercepts per drv)
+mpg_parallel_model <- lm(hwy ~ displ + drv, data = mpg)
 
 # Append predictions
-mpg_predictions <- mpg |> add_predictions(mpg_multi_model)
+mpg_predictions <- mpg |> add_predictions(mpg_parallel_model)
 
-# Plot raw points and model lines
+# Plot raw points and parallel model lines
 ggplot(mpg, aes(x = displ, y = hwy, color = drv)) +
   geom_point(alpha = 0.5, size = 2) +
   geom_line(data = mpg_predictions, aes(y = pred), linewidth = 1.2) +
   labs(title = "Expected Highway Mileage by Drivetrain & Engine Size",
-       subtitle = "Slopes and Offsets generated from OLS model",
+       subtitle = "Parallel OLS regression lines: hwy ~ displ + drv",
        x = "Engine Size (Liters)", y = "Highway MPG", color = "Drivetrain") +
   theme_minimal()
 ```
@@ -343,13 +348,13 @@ ggplot(mpg, aes(x = displ, y = hwy, color = drv)) +
 ---
 
 ### Exercise 4 (Intermediate): Iterative Predictor Pruning with `update()` (`mtcars`)
-**How do we simplify a bloated multiple regression model step-by-step using `update()` without hurting adjusted $R^2$?**
+**How do we simplify a multiple regression model with extra predictors step by step using `update()` without hurting adjusted $R^2$?**
 
 *Analytical Guidance*:
 Practice backward pruning on `mtcars`:
 1. Fit `m1 <- lm(mpg ~ wt + hp + disp + drat, data = mtcars)` and print `summary(m1)`.
 2. Use `update()` to drop `disp` (`m2 <- update(m1, . ~ . - disp)`) and then drop `drat` (`m3 <- update(m2, . ~ . - drat)`).
-3. Compare `adj.r.squared` across `m1`, `m2`, and `m3` to verify that removing insignificant predictors improves or preserves parsimonious fit.
+3. Compare `adj.r.squared` across `m1`, `m2`, and `m3` to verify that removing insignificant predictors keeps or improves the fit with fewer predictors.
 
 ```r
 # Write your code below and click Run Code
